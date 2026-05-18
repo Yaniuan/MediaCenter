@@ -10,7 +10,12 @@ final class SourceManager {
 
     private let parser = TVBoxConfigParser()
     private let userDefaultsKey = "sourceConfigURLs"
-    private let defaultSourceURL = AppConstants.defaultSourceURL
+
+    // Default sources (tried in order)
+    private let defaultSourceURLs = [
+        "https://raw.liucn.cc/box/m.json",
+        "https://raw.githubusercontent.com/liu673cn/box/main/m.json"
+    ]
 
     init() {
         Task { await loadSavedSources() }
@@ -23,6 +28,8 @@ final class SourceManager {
 
         do {
             let config = try await parser.parseConfig(from: sourceURL)
+
+            // Save config to disk
             let encoder = JSONEncoder()
             encoder.outputFormatting = .prettyPrinted
             let data = try encoder.encode(config)
@@ -30,21 +37,14 @@ final class SourceManager {
                 .replacingOccurrences(of: "://", with: "_")
                 .replacingOccurrences(of: "/", with: "_")
                 .appending(".json")
-            let fileURL = URL.appSupportDir
-                .appendingPathComponent("Sources", isDirectory: true)
-                .appendingPathComponent(fileName)
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                     withIntermediateDirectories: true)
-            try data.write(to: fileURL)
+            let dir = URL.appSupportDir.appendingPathComponent("Sources", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: dir.appendingPathComponent(fileName))
 
-            let parserURL = config.parsers.first?.url
-            for siteConfig in config.sites {
-                let provider = TVBoxSourceProvider(config: siteConfig, parserURL: parserURL)
-                if !providers.contains(where: { $0.sourceKey == provider.sourceKey }) {
-                    providers.append(provider)
-                }
-            }
+            // Create providers
+            addProviders(from: config)
 
+            // Save URL
             var urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
             if !urls.contains(sourceURL) {
                 urls.append(sourceURL)
@@ -52,6 +52,16 @@ final class SourceManager {
             }
         } catch {
             errorMessage = "加载源失败: \(error.localizedDescription)"
+        }
+    }
+
+    private func addProviders(from config: TVBoxConfig) {
+        let parserURL = config.parsers.first?.url
+        for siteConfig in config.sites {
+            let provider = TVBoxSourceProvider(config: siteConfig, parserURL: parserURL)
+            if !providers.contains(where: { $0.sourceKey == provider.sourceKey }) {
+                providers.append(provider)
+            }
         }
     }
 
@@ -67,9 +77,31 @@ final class SourceManager {
     }
 
     private func loadSavedSources() async {
-        let urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? [defaultSourceURL]
+        // Try each default source URL until one works
+        var loaded = false
+        for url in defaultSourceURLs {
+            if !loaded {
+                await addSource(url: url)
+                if !providers.isEmpty {
+                    loaded = true
+                    break
+                }
+            }
+        }
+
+        // Also try bundled local fallback
+        if !loaded {
+            if let bundlePath = Bundle.main.path(forResource: "default_sources", ofType: "json") {
+                await addSource(url: bundlePath)
+            }
+        }
+
+        // Load any user-added URLs
+        let urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
         for url in urls {
-            await addSource(url: url)
+            if !defaultSourceURLs.contains(url) {
+                await addSource(url: url)
+            }
         }
     }
 }

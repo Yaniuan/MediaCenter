@@ -12,7 +12,12 @@ struct ContentView: View {
             SidebarView(selectedTab: $selectedTab)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 250)
         } detail: {
-            detailView
+            NavigationStack {
+                detailView
+                    .navigationDestination(for: MediaItem.self) { item in
+                        DetailView(item: item)
+                    }
+            }
         }
         .background(.ultraThinMaterial)
     }
