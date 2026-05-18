@@ -10,7 +10,10 @@ struct HomeView: View {
                 VStack(spacing: 16) {
                     ProgressView().scaleEffect(1.5)
                     Text("正在加载影视数据...").foregroundStyle(.secondary)
-                    Text("首次加载可能需要较长时间").font(.caption).foregroundStyle(.tertiary)
+                    if !sourceManager.loadStatus.isEmpty {
+                        Text(sourceManager.loadStatus)
+                            .font(.caption).foregroundStyle(.tertiary)
+                    }
                 }
                 .frame(maxWidth: .infinity, minHeight: 400)
             } else if let error = viewModel.errorMessage {
@@ -23,8 +26,11 @@ struct HomeView: View {
                     Button("重试") {
                         Task { await viewModel.loadHomeData(providers: sourceManager.providers) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
+                    .buttonStyle(.borderedProminent).tint(.orange)
+
+                    if !sourceManager.loadStatus.isEmpty {
+                        Text(sourceManager.loadStatus).font(.caption).foregroundStyle(.tertiary)
+                    }
                 }
                 .frame(maxWidth: .infinity, minHeight: 400)
             } else if viewModel.categories.isEmpty {
@@ -32,13 +38,14 @@ struct HomeView: View {
                     ContentUnavailableView(
                         "暂无内容",
                         systemImage: "antenna.radiowaves.left.and.right",
-                        description: Text("前往「源管理」添加影视数据源后即可浏览内容")
+                        description: Text(sourceManager.loadStatus.isEmpty
+                            ? "前往「源管理」添加影视数据源"
+                            : sourceManager.loadStatus)
                     )
-                    Button("前往源管理") {
-                        // Switch to sources tab via notification or direct action
+                    Button("重试") {
+                        Task { await viewModel.loadHomeData(providers: sourceManager.providers) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
+                    .buttonStyle(.borderedProminent).tint(.orange)
                 }
                 .frame(maxWidth: .infinity, minHeight: 400)
             } else {
@@ -47,12 +54,13 @@ struct HomeView: View {
                         CategoryRowView(category: category)
                     }
                 }
-                .padding(.horizontal)
-                .padding(.top, 8)
+                .padding(.horizontal).padding(.top, 8)
             }
         }
         .task {
             if viewModel.categories.isEmpty {
+                // Wait a moment for sources to load
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
                 await viewModel.loadHomeData(providers: sourceManager.providers)
             }
         }

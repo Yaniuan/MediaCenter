@@ -9,7 +9,6 @@ actor TVBoxConfigParser {
             guard let u = URL(string: urlString) else { throw ParserError.invalidURL }
             url = u
         } else {
-            // Local file
             url = URL(fileURLWithPath: urlString)
         }
 
@@ -20,15 +19,97 @@ actor TVBoxConfigParser {
             data = try await networkService.fetchData(from: url)
         }
 
-        // Strip JS-style comments (// ...) which are common in TVBox configs
         let rawString = String(data: data, encoding: .utf8) ?? ""
-        let cleaned = stripComments(rawString)
-        guard let cleanData = cleaned.data(using: .utf8) else {
+
+        // Try strategies: strict -> lenient
+        let sanitized = sanitizeJSON(rawString)
+        guard let cleanData = sanitized.data(using: .utf8) else {
             throw ParserError.invalidFormat
         }
 
-        let json = try JSONSerialization.jsonObject(with: cleanData)
+        // Final parse attempt
+        guard let json = try? JSONSerialization.jsonObject(with: cleanData) else {
+            throw ParserError.invalidFormat
+        }
 
+        return try buildConfig(from: json)
+    }
+
+    // MARK: - Sanitization
+
+    private func sanitizeJSON(_ text: String) -> String {
+        // Step 1: Remove pure-comment lines (starting with //)
+        var lines = text.components(separatedBy: "\n")
+        lines = lines.filter { line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            return !t.hasPrefix("//")
+        }
+
+        // Step 2: For remaining lines, remove // comments but NOT https://
+        lines = lines.map { line in
+            // Find // that is NOT preceded by :
+            guard let range = findCommentRange(in: line) else { return line }
+            return String(line[..<range.lowerBound])
+        }
+
+        var result = lines.joined(separator: "\n")
+
+        // Step 3: Escape control characters inside JSON strings
+        result = escapeControlCharsInStrings(result)
+
+        return result
+    }
+
+    /// Find the start of a // comment, ensuring it's not part of ://
+    private func findCommentRange(in line: String) -> Range<String.Index>? {
+        var inString = false
+        var escaped = false
+        var prevChar: Character = "\0"
+
+        for i in line.indices {
+            let c = line[i]
+            defer { prevChar = c }
+
+            if escaped { escaped = false; continue }
+            if c == "\\" && inString { escaped = true; continue }
+            if c == "\"" { inString.toggle(); continue }
+
+            if !inString && c == "/" {
+                let next = line.index(after: i)
+                if next < line.endIndex && line[next] == "/" && prevChar != ":" {
+                    return i..<line.endIndex
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Escape control characters inside JSON string values
+    private func escapeControlCharsInStrings(_ text: String) -> String {
+        var result = ""
+        var inString = false
+        var escaped = false
+
+        for c in text {
+            if escaped { result.append(c); escaped = false; continue }
+            if c == "\\" && inString { result.append(c); escaped = true; continue }
+            if c == "\"" { inString.toggle(); result.append(c); continue }
+
+            if inString {
+                let code = c.asciiValue ?? 0
+                if code > 0 && code < 0x20 && c != "\t" && c != "\r" && c != "\n" {
+                    result.append(String(format: "\\u%04x", code))
+                    continue
+                }
+            }
+            result.append(c)
+        }
+        return result
+    }
+
+    // MARK: - Build config
+
+    private func buildConfig(from json: Any) throws -> TVBoxConfig {
         var allSpiders: [String] = []
         var allSites: [SourceConfig] = []
         var allParsers: [TVBoxConfig.ParserConfig] = []
@@ -49,28 +130,6 @@ actor TVBoxConfigParser {
         return TVBoxConfig(spiders: allSpiders, sites: allSites, parsers: allParsers)
     }
 
-    /// Remove // single-line comments from JSON-like text
-    private func stripComments(_ text: String) -> String {
-        var result = ""
-        let lines = text.components(separatedBy: "\n")
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") {
-                continue // Skip comment-only lines
-            }
-            // Remove inline // comments (but not inside strings)
-            if let commentRange = line.range(of: "//") {
-                let before = String(line[..<commentRange.lowerBound])
-                if !before.isEmpty {
-                    result += before + "\n"
-                }
-            } else {
-                result += line + "\n"
-            }
-        }
-        return result
-    }
-
     private func parseSubConfig(_ dict: [String: Any],
                                  into spiders: inout [String],
                                  sites: inout [SourceConfig],
@@ -82,9 +141,7 @@ actor TVBoxConfigParser {
                 spiderStrings = str.components(separatedBy: ";").filter { !$0.isEmpty }
             } else if let arr = spiderValue as? [String] {
                 spiderStrings = arr
-            } else {
-                spiderStrings = []
-            }
+            } else { spiderStrings = [] }
             spiders.append(contentsOf: spiderStrings)
         }
 
@@ -118,8 +175,7 @@ actor TVBoxConfigParser {
 }
 
 enum ParserError: LocalizedError {
-    case invalidURL
-    case invalidFormat
+    case invalidURL, invalidFormat
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "无效的配置URL"

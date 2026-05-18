@@ -8,6 +8,7 @@ struct SourceManagerView: View {
         @Bindable var vm = settingsViewModel
 
         VStack(alignment: .leading, spacing: 16) {
+            // Add source
             HStack {
                 TextField("输入源配置URL", text: $vm.sourceURLInput)
                     .textFieldStyle(.roundedBorder)
@@ -17,11 +18,16 @@ struct SourceManagerView: View {
                 } label: {
                     Label("添加", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .buttonStyle(.borderedProminent).tint(.orange)
                 .disabled(vm.sourceURLInput.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.horizontal)
+
+            // Status
+            if !sourceManager.loadStatus.isEmpty {
+                Text(sourceManager.loadStatus)
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            }
 
             if let error = sourceManager.errorMessage {
                 Text(error).foregroundStyle(.red).font(.callout).padding(.horizontal)
@@ -29,6 +35,7 @@ struct SourceManagerView: View {
 
             Divider()
 
+            // Provider list
             List {
                 ForEach(Array(sourceManager.providers.enumerated()), id: \.element.sourceKey) { _, provider in
                     HStack {
@@ -38,8 +45,13 @@ struct SourceManagerView: View {
                             Text(provider.sourceKey).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(provider.sourceType == .direct ? "JSON" : "JAR")
-                            .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text(provider.sourceType == .direct ? "JSON" : "JAR")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(provider.baseURL.prefix(30))
+                                .font(.caption2).foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
                     }
                     .padding(.vertical, 4)
                     .swipeActions(edge: .trailing) {
@@ -49,6 +61,18 @@ struct SourceManagerView: View {
                             Label("删除", systemImage: "trash")
                         }
                     }
+                }
+            }
+            .overlay {
+                if sourceManager.isLoading {
+                    ProgressView("加载数据源...")
+                }
+                if !sourceManager.isLoading && sourceManager.providers.isEmpty {
+                    ContentUnavailableView(
+                        "暂无数据源",
+                        systemImage: "antenna.radiowaves.left.and.right",
+                        description: Text("输入 TVBox 配置 URL 添加数据源")
+                    )
                 }
             }
 
@@ -62,6 +86,11 @@ struct SourceManagerView: View {
                 .disabled(vm.isChecking)
 
                 if vm.isChecking { ProgressView().scaleEffect(0.7) }
+
+                Spacer()
+
+                Text("\(sourceManager.providers.count) 个源")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal)
         }

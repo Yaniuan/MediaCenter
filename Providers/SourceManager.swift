@@ -7,11 +7,11 @@ final class SourceManager {
     var providers: [any ResourceProvider] = []
     var isLoading = false
     var errorMessage: String?
+    var loadStatus: String = ""
 
     private let parser = TVBoxConfigParser()
     private let userDefaultsKey = "sourceConfigURLs"
 
-    // Default sources (tried in order)
     private let defaultSourceURLs = [
         "https://raw.liucn.cc/box/m.json",
         "https://raw.githubusercontent.com/liu673cn/box/main/m.json"
@@ -24,6 +24,7 @@ final class SourceManager {
     func addSource(url sourceURL: String) async {
         isLoading = true
         errorMessage = nil
+        loadStatus = "正在加载 \(sourceURL.prefix(50))..."
         defer { isLoading = false }
 
         do {
@@ -41,17 +42,18 @@ final class SourceManager {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try data.write(to: dir.appendingPathComponent(fileName))
 
-            // Create providers
             addProviders(from: config)
 
-            // Save URL
             var urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
             if !urls.contains(sourceURL) {
                 urls.append(sourceURL)
                 UserDefaults.standard.set(urls, forKey: userDefaultsKey)
             }
+
+            loadStatus = "✅ 加载完成: \(config.sites.count) 个站点"
         } catch {
             errorMessage = "加载源失败: \(error.localizedDescription)"
+            loadStatus = "❌ \(errorMessage ?? "")"
         }
     }
 
@@ -70,15 +72,18 @@ final class SourceManager {
     }
 
     func healthCheck() async {
+        loadStatus = "正在检测源健康状态..."
         for provider in providers {
             let healthy = await provider.ping()
             provider.isHealthy = healthy
         }
+        let healthy = providers.filter(\.isHealthy).count
+        loadStatus = "健康: \(healthy)/\(providers.count)"
     }
 
     private func loadSavedSources() async {
-        // Try each default source URL until one works
         var loaded = false
+
         for url in defaultSourceURLs {
             if !loaded {
                 await addSource(url: url)
@@ -89,14 +94,12 @@ final class SourceManager {
             }
         }
 
-        // Also try bundled local fallback
         if !loaded {
             if let bundlePath = Bundle.main.path(forResource: "default_sources", ofType: "json") {
                 await addSource(url: bundlePath)
             }
         }
 
-        // Load any user-added URLs
         let urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
         for url in urls {
             if !defaultSourceURLs.contains(url) {

@@ -9,23 +9,48 @@ final class HomeViewModel {
     var errorMessage: String?
 
     func loadHomeData(providers: [any ResourceProvider]) async {
+        guard !providers.isEmpty else {
+            errorMessage = "暂无可用数据源，请前往「源管理」添加"
+            return
+        }
+
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         var allCategories: [Category] = []
+        var loadErrors: [String] = []
 
-        await withTaskGroup(of: [Category].self) { group in
+        await withTaskGroup(of: (String, [Category], Error?).self) { group in
             for provider in providers where provider.isHealthy {
+                let name = provider.sourceName
                 group.addTask {
-                    (try? await provider.getHomeData()) ?? []
+                    do {
+                        let cats = try await provider.getHomeData()
+                        return (name, cats, nil)
+                    } catch {
+                        return (name, [], error)
+                    }
                 }
             }
-            for await cats in group {
+            for await (name, cats, error) in group {
+                if let error = error {
+                    loadErrors.append("\(name): \(error.localizedDescription)")
+                }
                 allCategories.append(contentsOf: cats)
             }
         }
 
+        if allCategories.isEmpty {
+            if !loadErrors.isEmpty {
+                errorMessage = loadErrors.prefix(3).joined(separator: "\n")
+            } else {
+                errorMessage = "数据源返回内容为空，请尝试添加其他源"
+            }
+            return
+        }
+
+        // Merge categories with same name
         var merged: [String: [MediaItem]] = [:]
         for cat in allCategories {
             var existing = merged[cat.name] ?? []
