@@ -7,6 +7,8 @@ final class HomeViewModel {
     var categories: [Category] = []
     var isLoading = false
     var errorMessage: String?
+    var successCount = 0
+    var failCount = 0
 
     func loadHomeData(providers: [any ResourceProvider]) async {
         guard !providers.isEmpty else {
@@ -16,46 +18,51 @@ final class HomeViewModel {
 
         isLoading = true
         errorMessage = nil
+        successCount = 0
+        failCount = 0
         defer { isLoading = false }
 
         var allCategories: [Category] = []
-        var loadErrors: [String] = []
+        var errors: [String] = []
 
-        await withTaskGroup(of: (String, [Category], Error?).self) { group in
-            for provider in providers where provider.isHealthy {
+        // Use task group for concurrent requests (max ~15 providers now)
+        await withTaskGroup(of: (String, [Category], String?).self) { group in
+            for provider in providers {
                 let name = provider.sourceName
                 group.addTask {
                     do {
                         let cats = try await provider.getHomeData()
                         return (name, cats, nil)
                     } catch {
-                        return (name, [], error)
+                        return (name, [], "\(name): \(error.localizedDescription)")
                     }
                 }
             }
+
             for await (name, cats, error) in group {
                 if let error = error {
-                    loadErrors.append("\(name): \(error.localizedDescription)")
+                    errors.append(error)
+                    failCount += 1
+                } else if !cats.isEmpty {
+                    allCategories.append(contentsOf: cats)
+                    successCount += 1
                 }
-                allCategories.append(contentsOf: cats)
             }
         }
 
         if allCategories.isEmpty {
-            if !loadErrors.isEmpty {
-                errorMessage = loadErrors.prefix(3).joined(separator: "\n")
+            if !errors.isEmpty {
+                errorMessage = errors.prefix(3).joined(separator: "\n")
             } else {
-                errorMessage = "数据源返回内容为空，请尝试添加其他源"
+                errorMessage = "所有数据源返回内容为空"
             }
             return
         }
 
-        // Merge categories with same name
+        // Merge same-named categories across providers
         var merged: [String: [MediaItem]] = [:]
         for cat in allCategories {
-            var existing = merged[cat.name] ?? []
-            existing.append(contentsOf: cat.items)
-            merged[cat.name] = existing
+            merged[cat.name, default: []].append(contentsOf: cat.items)
         }
 
         categories = merged.map { Category(name: $0.key, items: $0.value) }

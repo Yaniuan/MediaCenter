@@ -9,6 +9,8 @@ final class SourceManager {
     var errorMessage: String?
     var loadStatus: String = ""
     var isReady = false
+    var totalSitesFound = 0
+    var directSitesFound = 0
 
     private let parser = TVBoxConfigParser()
     private let userDefaultsKey = "sourceConfigURLs"
@@ -25,11 +27,12 @@ final class SourceManager {
     func addSource(url sourceURL: String) async {
         isLoading = true
         errorMessage = nil
-        loadStatus = "正在连接 \(sourceURL.prefix(40))..."
+        loadStatus = "连接 \(sourceURL.prefix(40))..."
         defer { isLoading = false }
 
         do {
             let config = try await parser.parseConfig(from: sourceURL)
+            totalSitesFound = config.sites.count
 
             // Save to disk
             let encoder = JSONEncoder()
@@ -43,6 +46,7 @@ final class SourceManager {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try data.write(to: dir.appendingPathComponent(fileName))
 
+            // Only create providers for direct JSON sources (type 0/1/2)
             addProviders(from: config)
 
             var urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
@@ -51,22 +55,34 @@ final class SourceManager {
                 UserDefaults.standard.set(urls, forKey: userDefaultsKey)
             }
 
-            loadStatus = "✅ 加载 \(config.sites.count) 个站点"
+            loadStatus = "✅ \(providers.count) 个可用源 (共 \(config.sites.count) 站点)"
             isReady = !providers.isEmpty
         } catch {
-            errorMessage = "\(error.localizedDescription)"
+            errorMessage = error.localizedDescription
             loadStatus = "❌ 源加载失败"
+            isReady = false
         }
     }
 
     private func addProviders(from config: TVBoxConfig) {
         let parserURL = config.parsers.first?.url
+        var added = 0
+
         for siteConfig in config.sites {
+            // Only add type 0/1/2 (direct JSON APIs). Skip type 3/4 (JAR).
+            guard let typeInt = Int(siteConfig.type), typeInt <= 2 else { continue }
+
+            // Skip if API URL is invalid
+            guard !siteConfig.api.isEmpty,
+                  siteConfig.api.hasPrefix("http") else { continue }
+
             let provider = TVBoxSourceProvider(config: siteConfig, parserURL: parserURL)
             if !providers.contains(where: { $0.sourceKey == provider.sourceKey }) {
                 providers.append(provider)
+                added += 1
             }
         }
+        directSitesFound = added
     }
 
     func removeProvider(key: String) {
@@ -77,8 +93,7 @@ final class SourceManager {
     func healthCheck() async {
         loadStatus = "检测源健康状态..."
         for provider in providers {
-            let healthy = await provider.ping()
-            provider.isHealthy = healthy
+            provider.isHealthy = await provider.ping()
         }
         let healthyCount = providers.filter(\.isHealthy).count
         loadStatus = "健康: \(healthyCount)/\(providers.count)"
@@ -105,7 +120,7 @@ final class SourceManager {
 
         isReady = !providers.isEmpty
         if !isReady && errorMessage == nil {
-            errorMessage = "无法连接源服务器，请检查网络"
+            errorMessage = "无法连接源服务器，请检查网络后重试"
         }
     }
 }
