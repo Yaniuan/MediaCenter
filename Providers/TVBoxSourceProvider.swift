@@ -20,23 +20,28 @@ final class TVBoxSourceProvider: ResourceProvider {
         self.parserURL = parserURL
     }
 
-    // MARK: - Home Data
+    // MARK: - Home Data (fetch multiple pages for richer content)
 
     func getHomeData() async throws -> [Category] {
-        // TVBox standard: GET {api}?ac=list
-        let data = try await apiRequest(params: [("ac", "list")])
-
-        guard let dict = jsonDict(from: data),
-              let list = dict["list"] as? [[String: Any]] else {
-            return []
+        // Fetch up to 3 pages for richer content
+        var allItems: [[String: Any]] = []
+        for page in 1...3 {
+            let data = try? await apiRequest(params: [
+                ("ac", "list"),
+                ("pg", String(page))
+            ])
+            if let dict = jsonDict(from: data ?? Data()),
+               let list = dict["list"] as? [[String: Any]] {
+                allItems.append(contentsOf: list)
+            }
         }
 
-        // Group items by type_name
-        var categoryMap: [String: [MediaItem]] = [:]
-        for itemDict in list {
-            guard let typeName = itemDict["type_name"] as? String,
-                  !typeName.isEmpty else { continue }
+        guard !allItems.isEmpty else { return [] }
 
+        // Group by type_name
+        var categoryMap: [String: [MediaItem]] = [:]
+        for itemDict in allItems {
+            guard let typeName = itemDict["type_name"] as? String, !typeName.isEmpty else { continue }
             var mutable = itemDict
             mutable["sourceKey"] = sourceKey
             if let item = try? decodeItem(mutable) {
@@ -96,7 +101,6 @@ final class TVBoxSourceProvider: ResourceProvider {
 
         let playURLRaw = first["vod_play_url"] as? String ?? ""
         let sources = parsePlayURL(playURLRaw)
-
         let allEpisodes = sources.flatMap { $0.episodes }
 
         return MediaDetail(
@@ -118,9 +122,7 @@ final class TVBoxSourceProvider: ResourceProvider {
     // MARK: - Ping
 
     func ping() async -> Bool {
-        guard let url = URL(string: baseURL) else {
-            isHealthy = false; return false
-        }
+        guard let url = URL(string: baseURL) else { isHealthy = false; return false }
         isHealthy = await networkService.ping(url: url)
         return isHealthy
     }
@@ -139,8 +141,7 @@ final class TVBoxSourceProvider: ResourceProvider {
     }
 
     private func jsonDict(from data: Data) -> [String: Any]? {
-        guard let json = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        return json as? [String: Any]
+        (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     private func decodeItem(_ dict: [String: Any]) throws -> MediaItem {
@@ -148,33 +149,50 @@ final class TVBoxSourceProvider: ResourceProvider {
         return try JSONDecoder().decode(MediaItem.self, from: itemData)
     }
 
-    /// Parse vod_play_url: "线路名$Ep1$url1#Ep2$url2$$$线路名2$..."
+    /// Parse vod_play_url: supports both formats:
+    ///   "SourceName$Ep1$url1#Ep2$url2$$$SourceName2$..."
+    ///   "Ep1$url1#Ep2$url2" (single source without name)
     private func parsePlayURL(_ raw: String) -> [PlaySource] {
         guard !raw.isEmpty else { return [] }
 
         var sources: [PlaySource] = []
 
+        // Try $$$ separator first (multi-source)
         let sourceSegments = raw.components(separatedBy: "$$$")
-        for segment in sourceSegments {
-            guard !segment.isEmpty else { continue }
-            let parts = segment.components(separatedBy: "$")
-            guard parts.count >= 2 else { continue }
+        if sourceSegments.count > 1 {
+            for segment in sourceSegments {
+                guard !segment.isEmpty else { continue }
+                let parts = segment.components(separatedBy: "$")
+                guard parts.count >= 2 else { continue }
 
-            let sourceName = parts[0]
-            var episodes: [Episode] = []
-            let remaining = Array(parts.dropFirst())
-            var i = 0
-            while i + 1 < remaining.count {
-                let epName = remaining[i]
-                let epURL = remaining[i + 1]
-                if !epURL.isEmpty {
-                    episodes.append(Episode(name: epName, url: epURL))
+                let sourceName = parts[0]
+                var episodes: [Episode] = []
+                let remaining = Array(parts.dropFirst())
+                var i = 0
+                while i + 1 < remaining.count {
+                    let epName = remaining[i]
+                    let epURL = remaining[i + 1]
+                    if !epURL.isEmpty {
+                        episodes.append(Episode(name: epName, url: epURL))
+                    }
+                    i += 2
                 }
-                i += 2
+                if !episodes.isEmpty {
+                    sources.append(PlaySource(name: sourceName, episodes: episodes))
+                }
             }
-
+        } else {
+            // Single source: "EpName$url#EpName2$url2"
+            let hashSegments = raw.components(separatedBy: "#")
+            var episodes: [Episode] = []
+            for seg in hashSegments {
+                let parts = seg.components(separatedBy: "$")
+                if parts.count >= 2 && !parts[1].isEmpty {
+                    episodes.append(Episode(name: parts[0], url: parts[1]))
+                }
+            }
             if !episodes.isEmpty {
-                sources.append(PlaySource(name: sourceName, episodes: episodes))
+                sources.append(PlaySource(name: "默认", episodes: episodes))
             }
         }
 
