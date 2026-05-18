@@ -8,6 +8,7 @@ final class SourceManager {
     var isLoading = false
     var errorMessage: String?
     var loadStatus: String = ""
+    var isReady = false
 
     private let parser = TVBoxConfigParser()
     private let userDefaultsKey = "sourceConfigURLs"
@@ -24,13 +25,13 @@ final class SourceManager {
     func addSource(url sourceURL: String) async {
         isLoading = true
         errorMessage = nil
-        loadStatus = "正在加载 \(sourceURL.prefix(50))..."
+        loadStatus = "正在连接 \(sourceURL.prefix(40))..."
         defer { isLoading = false }
 
         do {
             let config = try await parser.parseConfig(from: sourceURL)
 
-            // Save config to disk
+            // Save to disk
             let encoder = JSONEncoder()
             encoder.outputFormatting = .prettyPrinted
             let data = try encoder.encode(config)
@@ -50,10 +51,11 @@ final class SourceManager {
                 UserDefaults.standard.set(urls, forKey: userDefaultsKey)
             }
 
-            loadStatus = "✅ 加载完成: \(config.sites.count) 个站点"
+            loadStatus = "✅ 加载 \(config.sites.count) 个站点"
+            isReady = !providers.isEmpty
         } catch {
-            errorMessage = "加载源失败: \(error.localizedDescription)"
-            loadStatus = "❌ \(errorMessage ?? "")"
+            errorMessage = "\(error.localizedDescription)"
+            loadStatus = "❌ 源加载失败"
         }
     }
 
@@ -69,42 +71,41 @@ final class SourceManager {
 
     func removeProvider(key: String) {
         providers.removeAll { $0.sourceKey == key }
+        isReady = !providers.isEmpty
     }
 
     func healthCheck() async {
-        loadStatus = "正在检测源健康状态..."
+        loadStatus = "检测源健康状态..."
         for provider in providers {
             let healthy = await provider.ping()
             provider.isHealthy = healthy
         }
-        let healthy = providers.filter(\.isHealthy).count
-        loadStatus = "健康: \(healthy)/\(providers.count)"
+        let healthyCount = providers.filter(\.isHealthy).count
+        loadStatus = "健康: \(healthyCount)/\(providers.count)"
     }
 
     private func loadSavedSources() async {
-        var loaded = false
-
         for url in defaultSourceURLs {
-            if !loaded {
+            if providers.isEmpty {
                 await addSource(url: url)
-                if !providers.isEmpty {
-                    loaded = true
-                    break
-                }
+                if !providers.isEmpty { break }
             }
         }
 
-        if !loaded {
+        if providers.isEmpty {
             if let bundlePath = Bundle.main.path(forResource: "default_sources", ofType: "json") {
                 await addSource(url: bundlePath)
             }
         }
 
         let urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
-        for url in urls {
-            if !defaultSourceURLs.contains(url) {
-                await addSource(url: url)
-            }
+        for url in urls where !defaultSourceURLs.contains(url) {
+            await addSource(url: url)
+        }
+
+        isReady = !providers.isEmpty
+        if !isReady && errorMessage == nil {
+            errorMessage = "无法连接源服务器，请检查网络"
         }
     }
 }

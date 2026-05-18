@@ -6,41 +6,43 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            if viewModel.isLoading && viewModel.categories.isEmpty {
+            if !sourceManager.isReady {
+                VStack(spacing: 16) {
+                    ProgressView().scaleEffect(1.5)
+                    Text("正在连接数据源...").foregroundStyle(.secondary)
+                    if !sourceManager.loadStatus.isEmpty {
+                        Text(sourceManager.loadStatus)
+                            .font(.caption).foregroundStyle(.tertiary)
+                    }
+                    if let err = sourceManager.errorMessage {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 400)
+            } else if viewModel.isLoading && viewModel.categories.isEmpty {
                 VStack(spacing: 16) {
                     ProgressView().scaleEffect(1.5)
                     Text("正在加载影视数据...").foregroundStyle(.secondary)
                     if !sourceManager.loadStatus.isEmpty {
-                        Text(sourceManager.loadStatus)
-                            .font(.caption).foregroundStyle(.tertiary)
+                        Text(sourceManager.loadStatus).font(.caption).foregroundStyle(.tertiary)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 400)
             } else if let error = viewModel.errorMessage {
                 VStack(spacing: 16) {
-                    ContentUnavailableView(
-                        "加载失败",
-                        systemImage: "wifi.slash",
-                        description: Text(error)
-                    )
+                    ContentUnavailableView("加载失败", systemImage: "wifi.slash", description: Text(error))
                     Button("重试") {
                         Task { await viewModel.loadHomeData(providers: sourceManager.providers) }
                     }
                     .buttonStyle(.borderedProminent).tint(.orange)
-
-                    if !sourceManager.loadStatus.isEmpty {
-                        Text(sourceManager.loadStatus).font(.caption).foregroundStyle(.tertiary)
-                    }
                 }
                 .frame(maxWidth: .infinity, minHeight: 400)
             } else if viewModel.categories.isEmpty {
                 VStack(spacing: 16) {
                     ContentUnavailableView(
                         "暂无内容",
-                        systemImage: "antenna.radiowaves.left.and.right",
-                        description: Text(sourceManager.loadStatus.isEmpty
-                            ? "前往「源管理」添加影视数据源"
-                            : sourceManager.loadStatus)
+                        systemImage: "film.stack",
+                        description: Text("源已连接但暂无分类数据")
                     )
                     Button("重试") {
                         Task { await viewModel.loadHomeData(providers: sourceManager.providers) }
@@ -58,10 +60,15 @@ struct HomeView: View {
             }
         }
         .task {
-            if viewModel.categories.isEmpty {
-                // Wait a moment for sources to load
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                await viewModel.loadHomeData(providers: sourceManager.providers)
+            // Wait for sources to be ready
+            while !sourceManager.isReady {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            await viewModel.loadHomeData(providers: sourceManager.providers)
+        }
+        .onChange(of: sourceManager.isReady) { _, ready in
+            if ready && viewModel.categories.isEmpty {
+                Task { await viewModel.loadHomeData(providers: sourceManager.providers) }
             }
         }
     }
