@@ -1,0 +1,4 @@
+[run]
+command = "bash"
+args = ["Scripts/build_and_run.sh"]
+workdir = "."
