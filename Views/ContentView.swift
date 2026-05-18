@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var selectedTab: SidebarTab = .home
 
     var body: some View {
+        @Bindable var player = playerViewModel
+
         NavigationSplitView {
             SidebarView(selectedTab: $selectedTab)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 250)
@@ -20,6 +22,11 @@ struct ContentView: View {
             }
         }
         .background(.ultraThinMaterial)
+        .sheet(isPresented: $player.isPresentingPlayer) {
+            PlayerView()
+                .frame(minWidth: 800, minHeight: 500)
+                .preferredColorScheme(.dark)
+        }
     }
 
     @ViewBuilder

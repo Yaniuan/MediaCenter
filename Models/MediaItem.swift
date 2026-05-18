@@ -26,7 +26,8 @@ struct MediaItem: Identifiable, Codable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
-        cover = try container.decode(String.self, forKey: .cover)
+        // cover may be missing in list API responses
+        cover = (try? container.decode(String.self, forKey: .cover)) ?? ""
         year = try container.decodeIfPresent(String.self, forKey: .year)
         area = try container.decodeIfPresent(String.self, forKey: .area)
         type = try container.decodeIfPresent(String.self, forKey: .type)
@@ -47,7 +48,7 @@ struct MediaItem: Identifiable, Codable, Hashable {
         try container.encodeIfPresent(remarks, forKey: .remarks)
     }
 
-    init(id: String, name: String, cover: String, year: String? = nil,
+    init(id: String, name: String, cover: String = "", year: String? = nil,
          area: String? = nil, type: String? = nil, sourceKey: String = "",
          remarks: String? = nil) {
         self.id = id; self.name = name; self.cover = cover

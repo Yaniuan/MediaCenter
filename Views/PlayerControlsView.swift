@@ -11,9 +11,10 @@ struct PlayerControlsView: View {
         VStack(spacing: 12) {
             // Progress bar
             VStack(spacing: 4) {
+                let maxTime = safeMaxTime(player.totalTime)
                 Slider(
                     value: $player.currentTime,
-                    in: 0...max(player.totalTime, 1)
+                    in: 0...maxTime
                 ) { editing in
                     if !editing {
                         player.seek(to: player.currentTime)
@@ -79,7 +80,14 @@ struct PlayerControlsView: View {
         }
     }
 
+    /// Guard against NaN / infinite values that would crash Slider range
+    private func safeMaxTime(_ time: Double) -> Double {
+        guard time.isFinite, time > 0 else { return 1.0 }
+        return max(time, 1.0)
+    }
+
     private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "00:00" }
         let h = Int(seconds) / 3600
         let m = (Int(seconds) % 3600) / 60
         let s = Int(seconds) % 60

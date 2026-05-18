@@ -7,7 +7,7 @@ final class PlayerViewModel {
     var playUrl: String?
     var isPlaying = false
     var currentTime: Double = 0
-    var totalTime: Double = 0
+    var totalTime: Double = 1  // Default to 1 to avoid zero-range crash
     var volume: Float = 0.8
     var rate: Float = 1.0
     var currentItem: MediaItem?
@@ -18,13 +18,21 @@ final class PlayerViewModel {
 
     var isControlsVisible = true
 
+    /// Whether the player sheet should be presented
+    var isPresentingPlayer: Bool {
+        get { playUrl != nil }
+        set {
+            if !newValue { stop() }
+        }
+    }
+
     func play(item: MediaItem, source: PlaySource, episode: Episode, url: String) {
         currentItem = item
         currentSource = source
         currentEpisode = episode
         playUrl = url
         currentTime = 0
-        totalTime = 0
+        totalTime = 1  // Reset to safe default
         isPlaying = true
     }
 
@@ -32,7 +40,7 @@ final class PlayerViewModel {
         isPlaying = false
         playUrl = nil
         currentTime = 0
-        totalTime = 0
+        totalTime = 1
     }
 
     func togglePlayPause() {

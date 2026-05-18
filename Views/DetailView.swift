@@ -6,13 +6,33 @@ struct DetailView: View {
     @Environment(PlayerViewModel.self) private var playerViewModel
     @Environment(DetailViewModel.self) private var detailViewModel
     @Environment(SourceManager.self) private var sourceManager
+    @Environment(FavoritesViewModel.self) private var favoritesViewModel
 
     @State private var selectedSourceIndex = 0
+    @State private var isFavorite = false
 
     var body: some View {
         ScrollView {
             if let detail = detailViewModel.detail {
                 VStack(alignment: .leading, spacing: 16) {
+                    // Progress hint
+                    if let progress = favoritesViewModel.getProgress(mediaId: item.id),
+                       progress.totalTime > 0 {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.rectangle")
+                                .foregroundStyle(.orange)
+                            Text("上次观看到 ")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(formatTime(progress.currentTime))
+                                .font(.caption).fontWeight(.medium).foregroundStyle(.orange)
+                            Text(" / \(formatTime(progress.totalTime))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(.regularMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+
                     HStack(alignment: .top, spacing: 20) {
                         AsyncImage(url: URL(string: detail.cover)) { phase in
                             if let image = phase.image {
@@ -72,7 +92,38 @@ struct DetailView: View {
                 from: sourceManager.providers
             )
         }
+        .onAppear {
+            isFavorite = favoritesViewModel.favorites.contains { $0.mediaId == item.id }
+        }
         .navigationTitle(item.name)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if isFavorite {
+                        if let fav = favoritesViewModel.favorites.first(where: { $0.mediaId == item.id }) {
+                            favoritesViewModel.removeFavorite(fav)
+                        }
+                    } else {
+                        favoritesViewModel.addFavorite(item)
+                    }
+                    isFavorite.toggle()
+                } label: {
+                    Image(systemName: isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(isFavorite ? .red : .secondary)
+                }
+                .help(isFavorite ? "取消收藏" : "添加收藏")
+            }
+        }
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        let h = Int(seconds) / 3600
+        let m = (Int(seconds) % 3600) / 60
+        let s = Int(seconds) % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
     }
 }
 
@@ -82,6 +133,7 @@ struct EpisodeListView: View {
     let provider: (any ResourceProvider)?
 
     @Environment(PlayerViewModel.self) private var playerViewModel
+    @Environment(FavoritesViewModel.self) private var favoritesViewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -91,16 +143,28 @@ struct EpisodeListView: View {
                 ForEach(source.episodes) { episode in
                     Button {
                         Task {
+                            let resolvedURL: String
                             if let provider = provider {
                                 do {
-                                    let url = try await provider.getPlayUrl(episode: episode)
-                                    playerViewModel.play(item: item, source: source, episode: episode, url: url)
+                                    resolvedURL = try await provider.getPlayUrl(episode: episode)
                                 } catch {
-                                    playerViewModel.play(item: item, source: source, episode: episode, url: episode.url)
+                                    resolvedURL = episode.url
                                 }
                             } else {
-                                playerViewModel.play(item: item, source: source, episode: episode, url: episode.url)
+                                resolvedURL = episode.url
                             }
+
+                            // Record history
+                            favoritesViewModel.addHistory(
+                                mediaId: item.id,
+                                name: item.name,
+                                cover: item.cover,
+                                episodeName: episode.name,
+                                episodeUrl: resolvedURL,
+                                sourceKey: item.sourceKey
+                            )
+
+                            playerViewModel.play(item: item, source: source, episode: episode, url: resolvedURL)
                         }
                     } label: {
                         Text(episode.name)
