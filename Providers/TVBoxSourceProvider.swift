@@ -20,134 +20,70 @@ final class TVBoxSourceProvider: ResourceProvider {
         self.parserURL = parserURL
     }
 
-    // MARK: - Search
+    // MARK: - Home Data
 
-    func search(keyword: String, page: Int = 1) async throws -> [MediaItem] {
-        var components = URLComponents(string: baseURL)
-        components?.queryItems = [
-            URLQueryItem(name: "ac", value: "search"),
-            URLQueryItem(name: "wd", value: keyword),
-            URLQueryItem(name: "pg", value: String(page))
-        ]
-        guard let url = components?.url else {
-            throw ProviderError.invalidURL
-        }
-        let data = try await networkService.fetchData(from: url)
-        let json = try JSONSerialization.jsonObject(with: data)
+    func getHomeData() async throws -> [Category] {
+        // TVBox standard: GET {api}?ac=list
+        let data = try await apiRequest(params: [("ac", "list")])
 
-        guard let dict = json as? [String: Any],
+        guard let dict = jsonDict(from: data),
               let list = dict["list"] as? [[String: Any]] else {
             return []
         }
 
-        var items: [MediaItem] = []
+        // Group items by type_name
+        var categoryMap: [String: [MediaItem]] = [:]
         for itemDict in list {
+            guard let typeName = itemDict["type_name"] as? String,
+                  !typeName.isEmpty else { continue }
+
             var mutable = itemDict
             mutable["sourceKey"] = sourceKey
-            let itemData = try JSONSerialization.data(withJSONObject: mutable)
-            let item = try JSONDecoder().decode(MediaItem.self, from: itemData)
-            items.append(item)
-        }
-        return items
-    }
-
-    // MARK: - Home Data
-
-    func getHomeData() async throws -> [Category] {
-        guard let url = URL(string: baseURL) else {
-            throw ProviderError.invalidURL
-        }
-        let data = try await networkService.fetchData(from: url)
-        let json = try JSONSerialization.jsonObject(with: data)
-
-        guard let dict = json as? [String: Any],
-              let classList = dict["class"] as? [[String: Any]] else {
-            return try await getCategories()
-        }
-
-        // Home page: class list with items
-        var categories: [Category] = []
-        for classDict in classList {
-            guard let typeName = classDict["type_name"] as? String else { continue }
-            if let typeId = classDict["type_id"] as? String {
-                // Fetch items for this category
-                let catItems = try await fetchCategoryItems(typeId: typeId)
-                if !catItems.isEmpty {
-                    let cat = Category(name: typeName, items: catItems)
-                    categories.append(cat)
-                }
+            if let item = try? decodeItem(mutable) {
+                categoryMap[typeName, default: []].append(item)
             }
         }
-        return categories
+
+        return categoryMap.map { Category(name: $0.key, items: $0.value) }
+            .sorted { $0.name < $1.name }
+    }
+
+    // MARK: - Search
+
+    func search(keyword: String, page: Int = 1) async throws -> [MediaItem] {
+        let data = try await apiRequest(params: [
+            ("ac", "search"),
+            ("wd", keyword),
+            ("pg", String(page))
+        ])
+
+        guard let dict = jsonDict(from: data),
+              let list = dict["list"] as? [[String: Any]] else {
+            return []
+        }
+
+        return list.compactMap { itemDict in
+            var mutable = itemDict
+            mutable["sourceKey"] = sourceKey
+            return try? decodeItem(mutable)
+        }
     }
 
     // MARK: - Categories
 
     func getCategories() async throws -> [Category] {
-        guard let url = URL(string: baseURL) else {
-            throw ProviderError.invalidURL
-        }
-        let data = try await networkService.fetchData(from: url)
-        let json = try JSONSerialization.jsonObject(with: data)
-
-        guard let dict = json as? [String: Any],
-              let classList = dict["class"] as? [[String: Any]] else {
-            return []
-        }
-
-        // Class list without items (just metadata)
-        var categories: [Category] = []
-        for classDict in classList {
-            if let typeName = classDict["type_name"] as? String {
-                let cat = Category(name: typeName, items: [])
-                categories.append(cat)
-            }
-        }
-        return categories
-    }
-
-    private func fetchCategoryItems(typeId: String) async throws -> [MediaItem] {
-        var components = URLComponents(string: baseURL)
-        components?.queryItems = [
-            URLQueryItem(name: "ac", value: "videolist"),
-            URLQueryItem(name: "t", value: typeId),
-            URLQueryItem(name: "pg", value: "1")
-        ]
-        guard let url = components?.url else { return [] }
-        let data = try await networkService.fetchData(from: url)
-        let json = try JSONSerialization.jsonObject(with: data)
-
-        guard let dict = json as? [String: Any],
-              let list = dict["list"] as? [[String: Any]] else {
-            return []
-        }
-
-        var items: [MediaItem] = []
-        for itemDict in list {
-            var mutable = itemDict
-            mutable["sourceKey"] = sourceKey
-            let itemData = try JSONSerialization.data(withJSONObject: mutable)
-            let item = try JSONDecoder().decode(MediaItem.self, from: itemData)
-            items.append(item)
-        }
-        return items
+        return try await getHomeData()
     }
 
     // MARK: - Detail
 
     func getDetail(id: String) async throws -> MediaDetail {
-        var components = URLComponents(string: baseURL)
-        components?.queryItems = [
-            URLQueryItem(name: "ac", value: "videolist"),
-            URLQueryItem(name: "ids", value: id)
-        ]
-        guard let url = components?.url else {
-            throw ProviderError.invalidURL
-        }
-        let data = try await networkService.fetchData(from: url)
-        let json = try JSONSerialization.jsonObject(with: data)
+        let data = try await apiRequest(params: [
+            ("ac", "videolist"),
+            ("ids", id)
+        ])
 
-        guard let dict = json as? [String: Any],
+        guard let dict = jsonDict(from: data),
               let list = dict["list"] as? [[String: Any]],
               let first = list.first else {
             throw ProviderError.dataNotFound
@@ -158,25 +94,61 @@ final class TVBoxSourceProvider: ResourceProvider {
         let description = first["vod_content"] as? String ?? ""
         let year = first["vod_year"] as? String
 
-        // Parse vod_play_url into [PlaySource]
         let playURLRaw = first["vod_play_url"] as? String ?? ""
         let sources = parsePlayURL(playURLRaw)
 
         let allEpisodes = sources.flatMap { $0.episodes }
 
         return MediaDetail(
-            name: name,
-            cover: cover,
-            description: description,
-            year: year,
-            episodes: allEpisodes,
-            sources: sources
+            name: name, cover: cover, description: description,
+            year: year, episodes: allEpisodes, sources: sources
         )
     }
 
-    /// Parse the TVBox vod_play_url format:
-    /// Format: "Source1$Episode1$url1#Episode2$url2$$$Source2$Episode1$url1#..."
-    /// $$$ separates sources, $ separates fields within a source, # separates episodes
+    // MARK: - Play URL
+
+    func getPlayUrl(episode: Episode) async throws -> String {
+        if let parser = parserURL, !parser.isEmpty {
+            let encodedURL = episode.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? episode.url
+            return parser + encodedURL
+        }
+        return episode.url
+    }
+
+    // MARK: - Ping
+
+    func ping() async -> Bool {
+        guard let url = URL(string: baseURL) else {
+            isHealthy = false; return false
+        }
+        isHealthy = await networkService.ping(url: url)
+        return isHealthy
+    }
+
+    // MARK: - Helpers
+
+    private func apiRequest(params: [(String, String)]) async throws -> Data {
+        guard var components = URLComponents(string: baseURL) else {
+            throw ProviderError.invalidURL
+        }
+        components.queryItems = params.map { URLQueryItem(name: $0.0, value: $0.1) }
+        guard let url = components.url else {
+            throw ProviderError.invalidURL
+        }
+        return try await networkService.fetchData(from: url)
+    }
+
+    private func jsonDict(from data: Data) -> [String: Any]? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        return json as? [String: Any]
+    }
+
+    private func decodeItem(_ dict: [String: Any]) throws -> MediaItem {
+        let itemData = try JSONSerialization.data(withJSONObject: dict)
+        return try JSONDecoder().decode(MediaItem.self, from: itemData)
+    }
+
+    /// Parse vod_play_url: "线路名$Ep1$url1#Ep2$url2$$$线路名2$..."
     private func parsePlayURL(_ raw: String) -> [PlaySource] {
         guard !raw.isEmpty else { return [] }
 
@@ -185,19 +157,16 @@ final class TVBoxSourceProvider: ResourceProvider {
         let sourceSegments = raw.components(separatedBy: "$$$")
         for segment in sourceSegments {
             guard !segment.isEmpty else { continue }
-
             let parts = segment.components(separatedBy: "$")
             guard parts.count >= 2 else { continue }
 
             let sourceName = parts[0]
             var episodes: [Episode] = []
-
-            // Remaining parts are name/url pairs
-            let remainingParts = Array(parts.dropFirst())
+            let remaining = Array(parts.dropFirst())
             var i = 0
-            while i + 1 < remainingParts.count {
-                let epName = remainingParts[i]
-                let epURL = remainingParts[i + 1]
+            while i + 1 < remaining.count {
+                let epName = remaining[i]
+                let epURL = remaining[i + 1]
                 if !epURL.isEmpty {
                     episodes.append(Episode(name: epName, url: epURL))
                 }
@@ -209,59 +178,16 @@ final class TVBoxSourceProvider: ResourceProvider {
             }
         }
 
-        // If no $$$ separators found, try with # only (single source)
-        if sources.isEmpty {
-            let hashSegments = raw.components(separatedBy: "#")
-            var episodes: [Episode] = []
-            for seg in hashSegments {
-                let parts = seg.components(separatedBy: "$")
-                if parts.count >= 2 && !parts[1].isEmpty {
-                    episodes.append(Episode(name: parts[0], url: parts[1]))
-                }
-            }
-            if !episodes.isEmpty {
-                sources.append(PlaySource(name: "默认线路", episodes: episodes))
-            }
-        }
-
         return sources
-    }
-
-    // MARK: - Get Play URL
-
-    func getPlayUrl(episode: Episode) async throws -> String {
-        if let parser = parserURL, !parser.isEmpty {
-            // If parser is configured, prepend it
-            let encodedURL = episode.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? episode.url
-            return parser + encodedURL
-        }
-        return episode.url
-    }
-
-    // MARK: - Health Check
-
-    func ping() async -> Bool {
-        guard let url = URL(string: baseURL) else {
-            isHealthy = false
-            return false
-        }
-        isHealthy = await networkService.ping(url: url)
-        return isHealthy
     }
 }
 
-// MARK: - Errors
-
 enum ProviderError: LocalizedError {
-    case invalidURL
-    case dataNotFound
-    case networkTimeout
-
+    case invalidURL, dataNotFound
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "无效的请求地址"
         case .dataNotFound: return "未找到数据"
-        case .networkTimeout: return "网络请求超时"
         }
     }
 }
