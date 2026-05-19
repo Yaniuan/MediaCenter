@@ -8,25 +8,25 @@ struct ContentView: View {
     @State private var selectedTab: SidebarTab = .home
 
     var body: some View {
-        @Bindable var player = playerViewModel
-
         NavigationSplitView {
             SidebarView(selectedTab: $selectedTab)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 250)
         } detail: {
-            NavigationStack {
-                detailView
-                    .navigationDestination(for: MediaItem.self) { item in
-                        DetailView(item: item)
+            ZStack {
+                if playerViewModel.isPresentingPlayer {
+                    PlayerView()
+                        .preferredColorScheme(.dark)
+                } else {
+                    NavigationStack {
+                        detailView
+                            .navigationDestination(for: MediaItem.self) { item in
+                                DetailView(item: item)
+                            }
                     }
+                }
             }
         }
         .background(.ultraThinMaterial)
-        .sheet(isPresented: $player.isPresentingPlayer) {
-            PlayerView()
-                .frame(minWidth: 800, minHeight: 500)
-                .preferredColorScheme(.dark)
-        }
     }
 
     @ViewBuilder
