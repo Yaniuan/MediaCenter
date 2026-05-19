@@ -17,6 +17,7 @@ struct PlayerView: View {
     @State private var lastObserverTime: Double = 0
     @State private var statusObserver: NSKeyValueObservation?
     @State private var showEpisodePicker = false
+    @State private var isManualEpisodeSwitch = false
 
     private let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
@@ -255,14 +256,10 @@ struct PlayerView: View {
                     AppLogger.log("Player item failed (KVO): \(msg)")
                     timeoutTask?.cancel()
                     playerError = msg
-                    // Record failed domain to skip same-CDN sources
-                    if let host = viewModel.currentSource?.sourceKey {
-                        // also try to get domain from playUrl
-                        if let pu = viewModel.playUrl, let u = URL(string: pu) {
-                            viewModel.failedDomains.insert(u.host ?? "")
-                        }
+                    if !switchingSource && !isManualEpisodeSwitch {
+                        Task { await tryNextSource() }
                     }
-                    if !switchingSource { Task { await tryNextSource() } }
+                    isManualEpisodeSwitch = false
                     return
                 case .readyToPlay:
                     break
@@ -270,6 +267,7 @@ struct PlayerView: View {
                     return
                 }
                 AppLogger.log("Player item ready, checking for auto-seek")
+                isManualEpisodeSwitch = false
                 // Remember this source as the preferred one for future playback
                 if let mediaItem = viewModel.currentItem, let src = viewModel.currentSource {
                     favoritesViewModel.savePreferredSource(mediaId: mediaItem.id, sourceKey: src.sourceKey ?? "")
@@ -298,10 +296,10 @@ struct PlayerView: View {
             if item.status != .readyToPlay && item.status != .failed {
                 AppLogger.log("Player timeout after 7s")
                 playerError = "视频加载超时，资源可能已失效"
-                if let pu = viewModel.playUrl, let u = URL(string: pu) {
-                    viewModel.failedDomains.insert(u.host ?? "")
+                if !switchingSource && !isManualEpisodeSwitch {
+                    Task { await tryNextSource() }
                 }
-                if !switchingSource { Task { await tryNextSource() } }
+                isManualEpisodeSwitch = false
             }
         }
 
@@ -486,6 +484,7 @@ struct PlayerView: View {
         }
         guard !matchingSources.isEmpty else { return }
 
+        isManualEpisodeSwitch = true
         Task {
             // Try each source until one resolves a playable URL
             for src in matchingSources {
