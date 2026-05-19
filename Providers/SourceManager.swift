@@ -140,6 +140,18 @@ final class SourceManager {
         "http://itvbox.cc/可视仓库",
         // === qq json ===
         "https://ghproxy.net/https://raw.githubusercontent.com/yyfxz/qqtv/main/qq.json",
+        // === 肥猫备用 ===
+        "https://like.肥猫.com/PandaQ",
+        "http://肥猫.live/",
+        "http://小白.love",
+        "http://我不是.肥猫.live/",
+        // === 欧歌备用（URL参数带中文） ===
+        "http://xn--218-mf3g9f.v.nxog.top/m/111.php?ou=公众号欧歌app&mz=index&jar=index&123&b=欧歌218",
+        "http://xn--8lo-mf3g9f.v.nxog.top/m/111.php?ou=公众号欧歌app&mz=index&jar=index&123&b=欧歌8lo",
+        // === 王小二放牛娃 备用 ===
+        "http://tvbox.xn--4kq62z5rby2qupq9ub.xyz/",
+        // === 肥猫软件 ===
+        "https://mp-064c2f8f-83e1-4bd3-a4a5-103f278b40df.cdn.bspapp.com/cloudstorage/bd112246-eb72-4aeb-8566-c80aafcd42a7.bmp",
         // === 其他 ===
         "https://youdu.fan/DC.txt",
         "https://qixing.myhkw.com/DC.txt",
