@@ -63,6 +63,7 @@ struct ContentView: View {
         case .favorites: FavoritesView()
         case .history: HistoryView()
         case .sources: SourceManagerView()
+        case .media: MediaView()
         case .settings: SettingsView()
         }
     }
@@ -84,13 +85,14 @@ extension EnvironmentValues {
 
 enum SidebarTab: String, CaseIterable {
     case home = "首页", search = "搜索", favorites = "收藏", history = "历史"
-    case sources = "源管理", settings = "设置"
+    case media = "媒体", sources = "源管理", settings = "设置"
     var icon: String {
         switch self {
         case .home: "house.fill"
         case .search: "magnifyingglass"
         case .favorites: "heart.fill"
         case .history: "clock.fill"
+        case .media: "play.tv"
         case .sources: "antenna.radiowaves.left.and.right"
         case .settings: "gearshape.fill"
         }
