@@ -5,22 +5,20 @@ struct ContentView: View {
     @Environment(HomeViewModel.self) private var homeViewModel
     @Environment(PlayerViewModel.self) private var playerViewModel
 
+    @AppStorage("lastSidebarTab") private var storedTab: String = ""
     @State private var selectedTab: SidebarTab = .home
     @State private var detailStack: [MediaItem] = []
 
     var body: some View {
         HStack(spacing: 0) {
-            // Sidebar
             SidebarView(selectedTab: $selectedTab)
                 .frame(width: 200)
                 .background(.regularMaterial)
 
-            // Divider
             Rectangle()
                 .fill(.quaternary)
                 .frame(width: 1)
 
-            // Content area
             ZStack {
                 if playerViewModel.isPresentingPlayer {
                     PlayerView()
@@ -47,7 +45,6 @@ struct ContentView: View {
                     }
                 } else {
                     VStack(spacing: 0) {
-                        // Consistent header bar
                         HStack {
                             Text(selectedTab.rawValue)
                                 .font(.title3).fontWeight(.semibold)
@@ -62,13 +59,23 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onChange(of: selectedTab) { _, _ in detailStack.removeAll() }
+        .onAppear { restoreTab() }
+        .onChange(of: selectedTab) { _, _ in
+            detailStack.removeAll()
+            storedTab = selectedTab.rawValue
+        }
         .onChange(of: playerViewModel.isPresentingPlayer) { _, presenting in
             if presenting { selectedTab = .home }
         }
         .environment(\.navigateToDetail, NavigateToDetailAction { item in
             detailStack.append(item)
         })
+    }
+
+    private func restoreTab() {
+        if !storedTab.isEmpty, let tab = SidebarTab(rawValue: storedTab) {
+            selectedTab = tab
+        }
     }
 
     @ViewBuilder

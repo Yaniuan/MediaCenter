@@ -8,6 +8,7 @@ struct HomeView: View {
     @Environment(FavoritesViewModel.self) private var favoritesVM
     @State private var hasTriggeredLoad = false
     @State private var selectedCategory: Category?
+    @AppStorage("lastHomeCategory") private var lastCategory: String = ""
     @State private var searchText = ""
     @FocusState private var searchFocused: Bool
 
@@ -47,6 +48,14 @@ struct HomeView: View {
             if viewModel.categories.isEmpty {
                 await viewModel.loadHomeData(providers: sourceManager.providers)
             }
+        }
+        .onAppear {
+            if !lastCategory.isEmpty, let cat = viewModel.categories.first(where: { $0.name == lastCategory }) {
+                selectedCategory = cat
+            }
+        }
+        .onChange(of: selectedCategory) { _, cat in
+            lastCategory = cat?.name ?? ""
         }
     }
 
