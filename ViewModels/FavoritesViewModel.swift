@@ -88,8 +88,8 @@ final class FavoritesViewModel {
     func addHistory(mediaId: String, name: String, cover: String,
                     episodeName: String, episodeUrl: String, sourceKey: String,
                     currentTime: Double = 0, totalTime: Double = 0) {
-        // Remove duplicate entries for same show
-        history.removeAll { $0.mediaId == mediaId }
+        // Remove duplicates: same mediaId OR same name (different sources may use different IDs)
+        history.removeAll { $0.mediaId == mediaId || $0.name == name }
         let entry = HistoryEntry(
             mediaId: mediaId, name: name, cover: cover,
             episodeName: episodeName, episodeUrl: episodeUrl,
