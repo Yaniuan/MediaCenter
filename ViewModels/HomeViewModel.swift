@@ -90,7 +90,12 @@ final class HomeViewModel {
 
         var merged: [String: [MediaItem]] = [:]
         for cat in allCategories { merged[cat.name, default: []].append(contentsOf: cat.items) }
-        categories = merged.map { Category(name: $0.key, items: $0.value) }.sorted { $0.name < $1.name }
+        // Deduplicate items by name within each category
+        categories = merged.map { catName, items in
+            var seen = Set<String>()
+            let unique = items.filter { seen.insert($0.name).inserted }
+            return Category(name: catName, items: unique)
+        }.sorted { $0.name < $1.name }
         errorMessage = nil
         saveCachedCategories(categories)
         AppLogger.log("HomeViewModel done: \(categories.count) merged categories")

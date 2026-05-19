@@ -38,8 +38,8 @@ final class SearchViewModel {
                 }
                 for await items in group {
                     for item in items {
-                        let dedupKey = "\(item.sourceKey)_\(item.id)"
-                        if seen.insert(dedupKey).inserted {
+                        // Deduplicate by name (same show across different sources)
+                        if seen.insert(item.name).inserted {
                             allResults.append(item)
                         }
                     }
