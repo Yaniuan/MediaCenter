@@ -140,21 +140,25 @@ struct HistoryView: View {
                              sourceKey: preferredKey, remarks: nil)
         playerViewModel.pendingSeek = entry.currentTime
 
-        // Start playback immediately, then load all sources in background for fallback
-        playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl)
-
-        // Load detail from preferred source to get all sources for auto-switch
+        // Load all sources first, then start playback
         Task {
-            if let provider = sourceManager.providers.find(by: preferredKey) {
+            var allSrcs: [PlaySource] = []
+            let providers = sourceManager.providers.filter { $0.sourceKey == preferredKey && $0.isHealthy }
+            let candidates = providers.isEmpty ? sourceManager.providers.filter(\.isHealthy) : providers
+            for provider in candidates {
+                guard allSrcs.isEmpty else { break }
                 do {
                     let detail = try await provider.getDetail(id: entry.mediaId)
-                    await MainActor.run {
-                        playerViewModel.allSources = detail.sources
-                        AppLogger.log("Loaded \(detail.sources.count) sources for auto-switch fallback")
+                    if !detail.sources.isEmpty {
+                        allSrcs = detail.sources
+                        AppLogger.log("Preloaded \(allSrcs.count) sources for auto-switch from \(provider.sourceName)")
                     }
                 } catch {
-                    AppLogger.log("Failed to load all sources for \(entry.name): \(error)")
+                    AppLogger.log("Provider \(provider.sourceName) can't load detail: \(error)")
                 }
+            }
+            await MainActor.run {
+                playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl, allSources: allSrcs)
             }
         }
     }
