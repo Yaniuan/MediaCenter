@@ -28,6 +28,8 @@ struct MediaView: View {
 
             if selectedPlatform == .iptv {
                 iptvContent
+            } else if MediaPlatform.nativePlatforms.contains(selectedPlatform) {
+                nativeLiveView
             } else {
                 WebViewZStack(selected: selectedPlatform)
             }
@@ -42,6 +44,15 @@ struct MediaView: View {
         }
         .task { await loadDefaultSource() }    }
 
+
+    @ViewBuilder
+    private var nativeLiveView: some View {
+        switch selectedPlatform {
+        case .bilibili: LiveRoomsView(platform: .bilibili)
+        case .douyu: LiveRoomsView(platform: .douyu)
+        default: EmptyView()
+        }
+    }
     // MARK: - IPTV Content
 
     @ViewBuilder
@@ -203,7 +214,8 @@ struct MediaView: View {
 enum MediaPlatform: String, CaseIterable {
 
     /// All web-based platforms (excluding IPTV)
-    static let webPlatforms: [MediaPlatform] = [.douyin, .huya, .douyu, .bilibili, .wb]
+    static let webPlatforms: [MediaPlatform] = [.douyin, .huya, .wb]
+    static let nativePlatforms: [MediaPlatform] = [.bilibili, .douyu]
 
     case iptv, douyin, huya, douyu, bilibili, wb
 
