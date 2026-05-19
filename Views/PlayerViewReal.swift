@@ -1,34 +1,34 @@
 import SwiftUI
 import AVKit
+import AppKit
 
 struct PlayerView: View {
     @Environment(PlayerViewModel.self) private var viewModel
     @Environment(FavoritesViewModel.self) private var favoritesViewModel
+    @Environment(SourceManager.self) private var sourceManager
     @State private var subtitleViewModel = SubtitleViewModel()
-    @State private var avPlayer: AVPlayer?
+    @State private var player = AVPlayer()
     @State private var playerError: String?
+    @State private var timeObserver: Any?
     @State private var progressSaveTimer: Timer?
+    @State private var timeoutTask: Task<Void, Never>?
+    @State private var switchingSource = false
+    @State private var isUserSeeking = false
+    @State private var lastObserverTime: Double = 0
+    @State private var statusObserver: NSKeyValueObservation?
 
     private let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
     var body: some View {
         ZStack {
             // Video layer
-            if let url = viewModel.playUrl, let videoURL = URL(string: url) {
-                if let error = playerError {
-                    errorOverlay(error)
-                } else {
-                    avPlayerView(videoURL: videoURL)
-                }
+            if playerError != nil {
+                errorOverlay(playerError!)
             } else {
-                ContentUnavailableView(
-                    "未选择影片",
-                    systemImage: "play.slash",
-                    description: Text("从详情页选择剧集开始播放")
-                )
+                AVPlayerViewControllerWrapper(player: player)
             }
 
-            // Subtitle overlay (between video and controls)
+            // Subtitle overlay
             if viewModel.playUrl != nil {
                 SubtitleOverlayView(
                     viewModel: subtitleViewModel,
@@ -37,7 +37,56 @@ struct PlayerView: View {
                 .allowsHitTesting(false)
             }
 
-            // Controls (topmost)
+            // Switching indicator
+            if switchingSource {
+                VStack {
+                    ProgressView("切换播放源...")
+                        .padding()
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    Spacer()
+                }
+                .padding(.top, 60)
+            }
+
+            // Top bar buttons (close, maximize, fullscreen)
+            if viewModel.playUrl != nil {
+                VStack {
+                    HStack {
+                        // Fullscreen toggle
+                        Button {
+                            NSApp.keyWindow?.toggleFullScreen(nil)
+                        } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.title3)
+                                .foregroundStyle(.white.opacity(0.8))
+                                .shadow(radius: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .help("全屏")
+
+                        Spacer()
+
+                        Button {
+                            viewModel.stop()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(.white.opacity(0.8))
+                                .shadow(radius: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.escape, modifiers: [])
+                        .keyboardShortcut("f", modifiers: [.command, .control])
+                        .help("关闭")
+                    }
+                    .padding(.top, 16)
+                    .padding(.horizontal, 16)
+                    Spacer()
+                }
+            }
+
+            // Controls
             if viewModel.isControlsVisible && viewModel.playUrl != nil {
                 VStack {
                     Spacer()
@@ -46,56 +95,57 @@ struct PlayerView: View {
                 .transition(.opacity)
             }
         }
+        .background(.black)
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.3)) {
                 viewModel.toggleControls()
             }
         }
-        .onAppear {
-            startProgressTimer()
-            // Auto-search subtitles if we have item info
-            if let item = viewModel.currentItem {
-                Task {
-                    await subtitleViewModel.searchOnlineSubtitles(
-                        name: item.name,
-                        year: item.year
-                    )
-                }
-            }
-        }
-        .onDisappear {
-            stopProgressTimer()
-            avPlayer?.pause()
-            avPlayer = nil
-            playerError = nil
-            subtitleViewModel.clearSubtitles()
-            // Final progress save
-            if let item = viewModel.currentItem, viewModel.currentTime > 0 {
-                favoritesViewModel.saveProgress(
-                    mediaId: item.id,
-                    currentTime: viewModel.currentTime,
-                    totalTime: viewModel.totalTime
-                )
-            }
-        }
+        .onAppear { setupPlayer() }
+        .onDisappear { teardownPlayer() }
         .onChange(of: viewModel.playUrl) { _, newURL in
-            avPlayer?.pause()
-            avPlayer = nil
+            timeoutTask?.cancel()
             playerError = nil
+            switchingSource = false
             subtitleViewModel.clearSubtitles()
-            if let urlStr = newURL, let url = URL(string: urlStr) {
-                createPlayer(for: url)
-                // Auto-search for new content
+            if let urlStr = newURL, let url = encodeURL(urlStr) {
+                play(url: url)
                 if let item = viewModel.currentItem {
-                    Task {
-                        await subtitleViewModel.searchOnlineSubtitles(
-                            name: item.name,
-                            year: item.year
-                        )
-                    }
+                    Task { await subtitleViewModel.searchOnlineSubtitles(name: item.name, year: item.year) }
                 }
+            } else if newURL != nil {
+                playerError = "无效的播放地址"
+            } else {
+                player.pause()
+                player.replaceCurrentItem(with: nil)
             }
         }
+        .onChange(of: viewModel.isPlaying) { _, playing in
+            playing ? player.play() : player.pause()
+        }
+        .onChange(of: viewModel.volume) { _, vol in player.volume = vol }
+        .onChange(of: viewModel.rate) { _, rate in player.rate = rate }
+        .onChange(of: viewModel.pendingSeek) { _, target in
+            guard let t = target else { return }
+            viewModel.pendingSeek = nil
+            let seekTime = CMTime(seconds: t, preferredTimescale: 600)
+            player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        .onChange(of: viewModel.volume) { _, vol in
+            player.volume = vol
+        }
+    }
+
+    // MARK: - URL Encoding
+
+    private func encodeURL(_ raw: String) -> URL? {
+        // Try raw URL first (Swift handles non-ASCII on macOS 14+)
+        if let url = URL(string: raw) { return url }
+        // Fallback: encode with permissive set that keeps # intact
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.insert(charactersIn: "#")
+        guard let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: encoded)
     }
 
     // MARK: - Error Overlay
@@ -106,102 +156,261 @@ struct PlayerView: View {
             Text("播放失败").font(.title2)
             Text(error).font(.callout).foregroundStyle(.secondary)
             if let url = viewModel.playUrl {
-                Text(url).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+                Text(url).font(.caption2).foregroundStyle(.tertiary).lineLimit(2).multilineTextAlignment(.center)
+
+                HStack(spacing: 12) {
+                    // Try next source button (only if more sources available)
+                    let remaining = viewModel.allSources.count - viewModel.triedSourceKeys.count
+                    if remaining > 0 {
+                        Button {
+                            Task { await tryNextSource() }
+                        } label: {
+                            Label("切换源 (\(remaining))", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                    }
+
+                    // Browser fallback
+                    Button {
+                        let sk = viewModel.currentSource?.sourceKey ?? viewModel.currentItem?.sourceKey ?? ""
+                        let prov = sourceManager.providers.find(by: sk)
+                        var finalURL = url
+                        if let parser = prov?.parserURL, !parser.isEmpty {
+                            finalURL = parser + (url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? url)
+                        }
+                        if let u = URL(string: finalURL) {
+                            NSWorkspace.shared.open(u)
+                        }
+                    } label: {
+                        Label("在浏览器中观看", systemImage: "safari")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThinMaterial)
     }
 
-    // MARK: - AVPlayer
+    // MARK: - Playback
 
-    private func createPlayer(for url: URL) {
+    private func play(url: URL) {
+        AppLogger.log("play(url:) called: \(url.absoluteString.prefix(120))")
+
+        // HEAD pre-check (log only, don't preempt — let AVPlayer try)
+        Task {
+            let status = await headCheck(url: url)
+            AppLogger.log("play(url:) HEAD result: \(status)")
+        }
+
         let headers: [String: String] = [
             "User-Agent": userAgent,
             "Referer": url.host.map { "https://\($0)/" } ?? "",
             "Accept": "*/*",
             "Accept-Language": "zh-CN,zh;q=0.9",
         ]
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let item = AVPlayerItem(asset: asset)
 
-        let asset = AVURLAsset(
-            url: url,
-            options: [
-                "AVURLAssetHTTPHeaderFieldsKey": headers,
-                "AVURLAssetOutOfBandMIMETypeKey": "application/vnd.apple.mpegURL",
-            ]
-        )
-
-        let playerItem = AVPlayerItem(asset: asset)
-
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if playerItem.status == .failed {
-                playerError = playerItem.error?.localizedDescription ?? "无法加载视频流"
-                AppLogger.log("Player error: \(playerError ?? "unknown")")
+        // Observe item status for auto-seek when ready
+        statusObserver?.invalidate()
+        statusObserver = item.observe(\.status, options: [.new]) { obsItem, _ in
+            Task { @MainActor [self] in
+                switch obsItem.status {
+                case .failed:
+                    let msg = obsItem.error?.localizedDescription ?? "无法加载视频流"
+                    AppLogger.log("Player item failed (KVO): \(msg)")
+                    timeoutTask?.cancel()
+                    playerError = msg
+                    if !switchingSource { Task { await tryNextSource() } }
+                    return
+                case .readyToPlay:
+                    break
+                default:
+                    return
+                }
+                AppLogger.log("Player item ready, checking for auto-seek")
+                // Remember this source as the preferred one for future playback
+                if let mediaItem = viewModel.currentItem, let src = viewModel.currentSource {
+                    favoritesViewModel.savePreferredSource(mediaId: mediaItem.id, sourceKey: src.sourceKey ?? "")
+                }
+                var seekTarget: Double? = viewModel.pendingSeek
+                if seekTarget == nil, let mediaItem = viewModel.currentItem {
+                    if let progress = favoritesViewModel.getProgress(mediaId: mediaItem.id), progress.currentTime > 1 {
+                        seekTarget = progress.currentTime
+                    }
+                }
+                if let target = seekTarget, target > 0, obsItem.duration.seconds > 0 {
+                    let seekTime = CMTime(seconds: target, preferredTimescale: 600)
+                    await player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
+                    viewModel.currentTime = target
+                    viewModel.totalTime = obsItem.duration.seconds
+                    AppLogger.log("Auto-seeked to \(target)s")
+                }
+                viewModel.pendingSeek = nil
             }
         }
 
-        NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemFailedToPlayToEndTime,
-            object: playerItem,
-            queue: .main
-        ) { note in
-            if let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error {
-                playerError = error.localizedDescription
-                AppLogger.log("Player failed to end: \(error)")
+        // 7-second timeout — let AVPlayer actually try to play
+        timeoutTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
+            guard !Task.isCancelled else { return }
+            if item.status != .readyToPlay && item.status != .failed {
+                AppLogger.log("Player timeout after 7s")
+                playerError = "视频加载超时，资源可能已失效"
+                if !switchingSource { Task { await tryNextSource() } }
             }
         }
 
-        let player = AVPlayer(playerItem: playerItem)
-        avPlayer = player
+        player.replaceCurrentItem(with: item)
         if viewModel.isPlaying { player.play() }
+    }
 
-        player.addPeriodicTimeObserver(
+    // MARK: - HEAD Check
+
+    private func headCheck(url: URL) async -> Int {
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 3
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode ?? 0
+        } catch {
+            return 0
+        }
+    }
+
+    // MARK: - Auto Switch Source
+
+    private func tryNextSource() async {
+        guard !viewModel.allSources.isEmpty else { return }
+        guard !switchingSource else { AppLogger.log("tryNextSource: already switching, skip"); return }
+
+        switchingSource = true
+        defer { switchingSource = false }
+
+        let episodeIndex = extractEpisodeNumber(viewModel.currentEpisodeName)
+        AppLogger.log("tryNextSource: episode=\(viewModel.currentEpisodeName) index=\(episodeIndex) tried=\(viewModel.triedSourceKeys.count)/\(viewModel.allSources.count)")
+
+        for src in viewModel.allSources {
+            let key = src.sourceKey ?? ""
+            guard !viewModel.triedSourceKeys.contains(key) else { continue }
+
+            // Find matching episode by index
+            guard let ep = findEpisode(in: src, index: episodeIndex) else { continue }
+
+            // Get provider for this source
+            guard let provider = sourceManager.providers.find(by: key) else { continue }
+
+            do {
+                let resolvedURL = try await provider.getPlayUrl(episode: ep)
+                AppLogger.log("tryNextSource: switched to [\(src.name.prefix(20))] \(resolvedURL.prefix(100))")
+
+                await MainActor.run {
+                    viewModel.triedSourceKeys.insert(key)
+                    viewModel.currentSource = src
+                    viewModel.currentEpisode = ep
+                    viewModel.currentEpisodeName = ep.name
+                    viewModel.playUrl = resolvedURL
+                    playerError = nil
+                }
+                return
+            } catch {
+                AppLogger.log("tryNextSource: \(src.name.prefix(20)) getPlayUrl failed: \(error)")
+                await MainActor.run { viewModel.triedSourceKeys.insert(key) }
+            }
+        }
+
+        // All sources exhausted
+        AppLogger.log("tryNextSource: ALL sources exhausted")
+        await MainActor.run {
+            if playerError == nil {
+                playerError = "所有播放源均不可用"
+            }
+        }
+    }
+
+    private func extractEpisodeNumber(_ name: String) -> Int {
+        // If name looks like a URL, extract episode number from fragment or filename
+        var searchName = name
+        if name.hasPrefix("http") {
+            // Try to extract from fragment like "...m3u8#第02集"
+            if let fragmentStart = name.range(of: "#") {
+                searchName = String(name[fragmentStart.upperBound...])
+            } else {
+                // Try filename: ".../EP02.mp4" or ".../index.m3u8"
+                let filename = (name as NSString).lastPathComponent
+                searchName = filename
+            }
+        }
+        // Extract digits from names like "第1集", "第01集", "EP02", "02"
+        let digits = searchName.compactMap { $0.isNumber ? String($0) : nil }.joined()
+        return Int(digits) ?? 0
+    }
+
+    private func findEpisode(in source: PlaySource, index: Int) -> Episode? {
+        guard index > 0 else { return source.episodes.first }
+        for ep in source.episodes {
+            if extractEpisodeNumber(ep.name) == index { return ep }
+        }
+        // Fallback: positional matching
+        let pos = index - 1
+        if pos >= 0, pos < source.episodes.count {
+            return source.episodes[pos]
+        }
+        return nil
+    }
+
+    // MARK: - Setup / Teardown
+
+    private func setupPlayer() {
+        timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
             queue: .main
-        ) { [weak viewModel] time in
-            guard let vm = viewModel else { return }
-            vm.currentTime = time.seconds
-            if let duration = player.currentItem?.duration, duration.isValid {
-                vm.totalTime = duration.seconds
+        ) { time in
+            viewModel.currentTime = time.seconds
+            if let d = player.currentItem?.duration, d.isValid {
+                viewModel.totalTime = d.seconds
             }
         }
-    }
-
-    @ViewBuilder
-    private func avPlayerView(videoURL: URL) -> some View {
-        AVPlayerViewRepresentable(
-            player: avPlayer ?? {
-                let p = AVPlayer()
-                createPlayer(for: videoURL)
-                return avPlayer ?? p
-            }(),
-            isPlaying: viewModel.isPlaying
-        )
-        .edgesIgnoringSafeArea(.all)
-        .onChange(of: viewModel.isPlaying) { _, playing in
-            playing ? avPlayer?.play() : avPlayer?.pause()
+        startProgressTimer()
+        if let item = viewModel.currentItem {
+            Task { await subtitleViewModel.searchOnlineSubtitles(name: item.name, year: item.year) }
         }
-        .onChange(of: viewModel.volume) { _, vol in
-            avPlayer?.volume = vol
-        }
-        .onChange(of: viewModel.rate) { _, rate in
-            avPlayer?.rate = rate
+        // Handle case where playUrl was set before the sheet appeared
+        if let urlStr = viewModel.playUrl, let url = encodeURL(urlStr) {
+            AppLogger.log("setupPlayer: playUrl already set, starting playback")
+            play(url: url)
         }
     }
 
-    // MARK: - Progress Timer
+    private func teardownPlayer() {
+        timeoutTask?.cancel()
+        statusObserver?.invalidate()
+        statusObserver = nil
+        if let obs = timeObserver { player.removeTimeObserver(obs); timeObserver = nil }
+        stopProgressTimer()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        subtitleViewModel.clearSubtitles()
+        if let item = viewModel.currentItem, viewModel.currentTime > 0 {
+            favoritesViewModel.saveProgress(mediaId: item.id, currentTime: viewModel.currentTime, totalTime: viewModel.totalTime)
+            favoritesViewModel.updateHistoryProgress(
+                mediaId: item.id, currentTime: viewModel.currentTime, totalTime: viewModel.totalTime
+            )
+        }
+    }
 
     private func startProgressTimer() {
         progressSaveTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
             Task { @MainActor in
-                guard viewModel.isPlaying,
-                      let item = viewModel.currentItem,
-                      viewModel.currentTime > 0 else { return }
-                favoritesViewModel.saveProgress(
-                    mediaId: item.id,
-                    currentTime: viewModel.currentTime,
-                    totalTime: viewModel.totalTime
+                guard viewModel.isPlaying, let item = viewModel.currentItem, viewModel.currentTime > 0 else { return }
+                favoritesViewModel.saveProgress(mediaId: item.id, currentTime: viewModel.currentTime, totalTime: viewModel.totalTime)
+                favoritesViewModel.updateHistoryProgress(
+                    mediaId: item.id, currentTime: viewModel.currentTime, totalTime: viewModel.totalTime
                 )
             }
         }
@@ -213,23 +422,47 @@ struct PlayerView: View {
     }
 }
 
-// MARK: - AVPlayer NSViewRepresentable
+// MARK: - Video View via NSViewRepresentable with AVPlayerLayer
 
-struct AVPlayerViewRepresentable: NSViewRepresentable {
+struct AVPlayerViewControllerWrapper: NSViewRepresentable {
     let player: AVPlayer
-    let isPlaying: Bool
 
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
+    func makeNSView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
         view.player = player
-        view.controlsStyle = .none
-        if isPlaying { player.play() }
         return view
     }
 
-    func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        if nsView.player !== player { nsView.player = player }
-        if isPlaying && player.rate == 0 { player.play() }
-        else if !isPlaying && player.rate > 0 { player.pause() }
+    func updateNSView(_ nsView: PlayerLayerView, context: Context) {
+        if nsView.player !== player {
+            nsView.player = player
+        }
+    }
+}
+
+/// NSView whose backing layer is an AVPlayerLayer — the most direct approach
+final class PlayerLayerView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        self.wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func makeBackingLayer() -> CALayer {
+        let layer = AVPlayerLayer()
+        layer.videoGravity = .resizeAspect
+        layer.backgroundColor = NSColor.black.cgColor
+        return layer
+    }
+
+    var player: AVPlayer? {
+        get { (self.layer as? AVPlayerLayer)?.player }
+        set {
+            (self.layer as? AVPlayerLayer)?.player = newValue
+            (self.layer as? AVPlayerLayer)?.videoGravity = .resizeAspect
+        }
     }
 }

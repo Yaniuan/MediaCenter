@@ -24,9 +24,11 @@ struct HistoryEntry: Identifiable, Codable {
     var episodeUrl: String
     var sourceKey: String
     var playedAt: Date
+    var currentTime: Double = 0
+    var totalTime: Double = 0
 
     enum CodingKeys: String, CodingKey {
-        case mediaId, name, cover, episodeName, episodeUrl, sourceKey, playedAt
+        case mediaId, name, cover, episodeName, episodeUrl, sourceKey, playedAt, currentTime, totalTime
     }
 }
 
@@ -84,11 +86,15 @@ final class FavoritesViewModel {
     }
 
     func addHistory(mediaId: String, name: String, cover: String,
-                    episodeName: String, episodeUrl: String, sourceKey: String) {
+                    episodeName: String, episodeUrl: String, sourceKey: String,
+                    currentTime: Double = 0, totalTime: Double = 0) {
+        // Remove duplicate entries for same show
+        history.removeAll { $0.mediaId == mediaId }
         let entry = HistoryEntry(
             mediaId: mediaId, name: name, cover: cover,
             episodeName: episodeName, episodeUrl: episodeUrl,
-            sourceKey: sourceKey, playedAt: Date()
+            sourceKey: sourceKey, playedAt: Date(),
+            currentTime: currentTime, totalTime: totalTime
         )
         history.insert(entry, at: 0)
         if history.count > maxHistoryCount { history = Array(history.prefix(maxHistoryCount)) }
@@ -99,6 +105,16 @@ final class FavoritesViewModel {
         guard let data = UserDefaults.standard.data(forKey: historyKey),
               let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) else { return }
         history = decoded
+    }
+
+    func removeHistoryEntry(_ entry: HistoryEntry) {
+        history.removeAll { $0.id == entry.id }
+        saveHistory()
+    }
+
+    func clearHistory() {
+        history.removeAll()
+        saveHistory()
     }
 
     private func saveHistory() {
@@ -130,5 +146,38 @@ final class FavoritesViewModel {
     private func saveProgressToDisk() {
         guard let data = try? JSONEncoder().encode(playbackProgress) else { return }
         UserDefaults.standard.set(data, forKey: progressKey)
+    }
+
+    func updateHistoryProgress(mediaId: String, currentTime: Double, totalTime: Double) {
+        guard let idx = history.firstIndex(where: { $0.mediaId == mediaId }) else { return }
+        history[idx].currentTime = currentTime
+        history[idx].totalTime = totalTime
+        history[idx].playedAt = Date()
+        saveHistory()
+    }
+
+    // MARK: - Preferred Source (remember last successful source)
+
+    private var preferredSources: [String: String] = [:]
+    private let preferredSourcesKey = "preferred_sources_data"
+
+    func savePreferredSource(mediaId: String, sourceKey: String) {
+        loadPreferredSources()
+        preferredSources[mediaId] = sourceKey
+        guard let data = try? JSONEncoder().encode(preferredSources) else { return }
+        UserDefaults.standard.set(data, forKey: preferredSourcesKey)
+        AppLogger.log("Saved preferred source: \(mediaId) -> \(sourceKey)")
+    }
+
+    func getPreferredSource(mediaId: String) -> String? {
+        loadPreferredSources()
+        return preferredSources[mediaId]
+    }
+
+    private func loadPreferredSources() {
+        if !preferredSources.isEmpty { return }
+        guard let data = UserDefaults.standard.data(forKey: preferredSourcesKey),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+        preferredSources = decoded
     }
 }

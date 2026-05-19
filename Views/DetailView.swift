@@ -15,18 +15,35 @@ struct DetailView: View {
         ScrollView {
             if let detail = detailViewModel.detail {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Progress hint
+                    // Progress hint with resume button
                     if let progress = favoritesViewModel.getProgress(mediaId: item.id),
                        progress.totalTime > 0 {
-                        HStack(spacing: 4) {
-                            Image(systemName: "play.rectangle")
-                                .foregroundStyle(.orange)
-                            Text("上次观看到 ")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text(formatTime(progress.currentTime))
-                                .font(.caption).fontWeight(.medium).foregroundStyle(.orange)
-                            Text(" / \(formatTime(progress.totalTime))")
-                                .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "play.rectangle")
+                                    .foregroundStyle(.orange)
+                                Text("上次观看到 ")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(formatTime(progress.currentTime))
+                                    .font(.caption).fontWeight(.medium).foregroundStyle(.orange)
+                                Text(" / \(formatTime(progress.totalTime))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                resumeFromHistory(progress: progress)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "play.fill")
+                                    Text("继续播放")
+                                }
+                                .font(.caption).fontWeight(.medium)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(.orange)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                            .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(.regularMaterial)
@@ -70,10 +87,12 @@ struct DetailView: View {
                     }
 
                     if selectedSourceIndex < detail.sources.count {
+                        let selectedSource = detail.sources[selectedSourceIndex]
                         EpisodeListView(
-                            source: detail.sources[selectedSourceIndex],
+                            source: selectedSource,
                             item: item,
-                            provider: sourceManager.providers.find(by: item.sourceKey)
+                            provider: sourceManager.providers.find(by: selectedSource.sourceKey ?? item.sourceKey),
+                            allSources: detail.sources
                         )
                     }
                 }
@@ -94,6 +113,9 @@ struct DetailView: View {
         }
         .onAppear {
             isFavorite = favoritesViewModel.favorites.contains { $0.mediaId == item.id }
+        }
+        .onChange(of: detailViewModel.detail?.sources.count ?? 0) { _, _ in
+            autoSelectLastWatchedSource()
         }
         .navigationTitle(item.name)
         .toolbar {
@@ -116,6 +138,49 @@ struct DetailView: View {
         }
     }
 
+    private func autoSelectLastWatchedSource() {
+        guard let sources = detailViewModel.detail?.sources, !sources.isEmpty else { return }
+        // 1. Prefer the last successful source
+        if let preferredKey = favoritesViewModel.getPreferredSource(mediaId: item.id),
+           let srcIdx = sources.firstIndex(where: { $0.sourceKey == preferredKey }) {
+            selectedSourceIndex = srcIdx
+            return
+        }
+        // 2. Fallback to source from history
+        if let historyEntry = favoritesViewModel.history.first(where: { $0.mediaId == item.id }),
+           let srcIdx = sources.firstIndex(where: { $0.sourceKey == historyEntry.sourceKey }) {
+            selectedSourceIndex = srcIdx
+        }
+    }
+
+    private func resumeFromHistory(progress: ProgressEntry) {
+        // Find the history entry for this show to get episode info
+        if let historyEntry = favoritesViewModel.history.first(where: { $0.mediaId == item.id }) {
+            let preferredKey = favoritesViewModel.getPreferredSource(mediaId: item.id) ?? historyEntry.sourceKey
+            let episode = Episode(name: historyEntry.episodeName, url: historyEntry.episodeUrl)
+            let source = PlaySource(name: "", sourceKey: preferredKey, episodes: [episode])
+            playerViewModel.pendingSeek = progress.currentTime
+            playerViewModel.play(item: item, source: source, episode: episode, url: historyEntry.episodeUrl)
+        } else {
+            // Fallback: try any source's first episode
+            guard let firstSource = detailViewModel.detail?.sources.first,
+                  let firstEpisode = firstSource.episodes.first else { return }
+            Task {
+                let provider = sourceManager.providers.find(by: firstSource.sourceKey ?? item.sourceKey)
+                let url: String
+                if let p = provider {
+                    url = (try? await p.getPlayUrl(episode: firstEpisode)) ?? firstEpisode.url
+                } else {
+                    url = firstEpisode.url
+                }
+                await MainActor.run {
+                    playerViewModel.pendingSeek = progress.currentTime
+                    playerViewModel.play(item: item, source: firstSource, episode: firstEpisode, url: url)
+                }
+            }
+        }
+    }
+
     private func formatTime(_ seconds: Double) -> String {
         let h = Int(seconds) / 3600
         let m = (Int(seconds) % 3600) / 60
@@ -131,6 +196,7 @@ struct EpisodeListView: View {
     let source: PlaySource
     let item: MediaItem
     let provider: (any ResourceProvider)?
+    let allSources: [PlaySource]
 
     @Environment(PlayerViewModel.self) private var playerViewModel
     @Environment(FavoritesViewModel.self) private var favoritesViewModel
@@ -154,17 +220,20 @@ struct EpisodeListView: View {
                                 resolvedURL = episode.url
                             }
 
-                            // Record history
+                            let progress = favoritesViewModel.getProgress(mediaId: item.id)
                             favoritesViewModel.addHistory(
                                 mediaId: item.id,
                                 name: item.name,
                                 cover: item.cover,
                                 episodeName: episode.name,
                                 episodeUrl: resolvedURL,
-                                sourceKey: item.sourceKey
+                                sourceKey: item.sourceKey,
+                                currentTime: progress?.currentTime ?? 0,
+                                totalTime: progress?.totalTime ?? 0
                             )
 
-                            playerViewModel.play(item: item, source: source, episode: episode, url: resolvedURL)
+                            AppLogger.log("Playing URL: \(resolvedURL.prefix(150))")
+                            playerViewModel.play(item: item, source: source, episode: episode, url: resolvedURL, allSources: allSources)
                         }
                     } label: {
                         Text(episode.name)

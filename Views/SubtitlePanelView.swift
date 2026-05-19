@@ -13,9 +13,22 @@ struct SubtitlePanelView: View {
     }
     @State private var selectedTab: SubtitleTab = .current
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("字幕设置").font(.headline)
+            HStack {
+                Text("字幕设置").font(.headline)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
 
             Picker("来源", selection: $selectedTab) {
                 ForEach(SubtitleTab.allCases, id: \.self) { tab in

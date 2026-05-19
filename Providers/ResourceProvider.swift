@@ -21,7 +21,7 @@ protocol ResourceProvider: AnyObject, Identifiable {
     var sourceType: SourceType { get }
     var isHealthy: Bool { get set }
     var baseURL: String { get }
-    var parserURL: String? { get }
+    var parserURL: String? { get set }
 
     func search(keyword: String, page: Int) async throws -> [MediaItem]
     func getHomeData() async throws -> [Category]

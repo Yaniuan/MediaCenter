@@ -25,6 +25,18 @@ final class SourceManager {
         "https://raw.githubusercontent.com/yw88075/tvbox/main/dr/js.json",
         // FongMi CatVodSpider
         "https://raw.githubusercontent.com/FongMi/CatVodSpider/main/json/config.json",
+        "https://gitlab.com/duomv/dzhipy/-/raw/main/index.json",
+        "https://jihulab.com/xuanzhuapp/xzys/-/raw/main/xzvip.json",
+        "https://download.kstore.space/download/2883/nzk/nzk0722.json",
+        "https://git.acwing.com/iduoduo/orange/-/raw/main/jsm.json",
+        "https://youdu.fan/DC.txt",
+        "https://qixing.myhkw.com/DC.txt",
+        "https://api.hgyx.vip/hgyx.json",
+        "https://9xi4o.tk/tvbox.json",
+        "https://ghproxy.net/https://raw.githubusercontent.com/yyfxz/qqtv/main/qq.json",
+        "https://ghproxy.net/https://raw.githubusercontent.com/xiaolinshao/linshao/main/1.json",
+        "https://mirror.ghproxy.com/https://raw.githubusercontent.com/supermeguo/BoxRes/main/Myuse/cat.json",
+        "https://mirror.ghproxy.com/https://raw.githubusercontent.com/kunkka1986/my.img/main/frjbox.json",
     ]
 
     init() {
@@ -71,8 +83,22 @@ final class SourceManager {
         }
     }
 
+    /// Collects working parser URLs from all configs
+    private var globalParserURL: String?
+
     private func addProviders(from config: TVBoxConfig) {
-        let parserURL = config.parsers.first?.url
+        // Find first parser with a real HTTP URL
+        let configParserURL = config.parsers.first(where: { p in
+            (p.url.hasPrefix("http://") || p.url.hasPrefix("https://")) && p.url.count > 15
+        })?.url
+
+        // Save as global parser URL if we find a better one
+        if let pu = configParserURL, !pu.isEmpty {
+            globalParserURL = pu
+        }
+
+        // Use the best available parser: config-specific first, then global
+        let parserURL = configParserURL ?? globalParserURL
         var added = 0; var skipped = 0; var badType = 0; var badURL = 0
 
         for siteConfig in config.sites {
@@ -151,7 +177,18 @@ final class SourceManager {
                 }
             }
         }
-
+        // Assign global parser URL to providers that don't have one
+        if let globalParser = globalParserURL {
+            AppLogger.log("Global parser URL: \(globalParser.prefix(80))")
+            for i in 0..<providers.count {
+                if providers[i].parserURL == nil || providers[i].parserURL?.isEmpty == true {
+                    providers[i].parserURL = globalParser
+                }
+            }
+            AppLogger.log("Assigned global parser to providers, each now has parserURL")
+        } else {
+            AppLogger.log("WARNING: No global parser URL found! Providers will use direct URLs.")
+        }
         isReady = !providers.isEmpty
         loadStatus = isReady ? "✅ \(providers.count) 源" : "无可用源"
         AppLogger.log("loadSavedSources done: ready=\(isReady) providers=\(providers.count)")

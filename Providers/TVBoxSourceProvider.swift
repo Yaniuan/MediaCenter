@@ -3,7 +3,7 @@ import Foundation
 final class TVBoxSourceProvider: ResourceProvider {
     let sourceKey: String; let sourceName: String
     let sourceType: SourceType; var isHealthy: Bool = true
-    let baseURL: String; let parserURL: String?
+    let baseURL: String; var parserURL: String?
     private let config: SourceConfig
     private let networkService = NetworkService.shared
 
@@ -22,11 +22,8 @@ final class TVBoxSourceProvider: ResourceProvider {
         guard !list.isEmpty else { return [] }
 
         var categoryMap: [String: [MediaItem]] = [:]
-        var firstError: String = ""
         for itemDict in list {
             guard let typeName = itemDict["type_name"] as? String, !typeName.isEmpty else { continue }
-
-            // Manual decode to handle Int→String for vod_id
             guard let vodId = itemDict["vod_id"] else { continue }
             let idStr = String(describing: vodId)
             let nameStr = itemDict["vod_name"] as? String ?? ""
@@ -35,20 +32,12 @@ final class TVBoxSourceProvider: ResourceProvider {
             let typeStr = typeName
             let remarksStr = itemDict["vod_remarks"] as? String
 
-            if firstError.isEmpty && coverStr.isEmpty {
-                firstError = "no vod_pic for \(nameStr)"
-            }
-
             let item = MediaItem(
                 id: idStr, name: nameStr, cover: coverStr,
                 year: yearStr, type: typeStr,
                 sourceKey: sourceKey, remarks: remarksStr
             )
             categoryMap[typeName, default: []].append(item)
-        }
-
-        if firstError.isEmpty == false {
-            AppLogger.log("  SKIP: \(firstError)")
         }
 
         return categoryMap.map { Category(name: $0.key, items: $0.value) }.sorted { $0.name < $1.name }
@@ -82,8 +71,43 @@ final class TVBoxSourceProvider: ResourceProvider {
     }
 
     func getPlayUrl(episode: Episode) async throws -> String {
-        if let p = parserURL, !p.isEmpty { return p + (episode.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? episode.url) }
-        return episode.url
+        let raw = episode.url
+        AppLogger.log("getPlayUrl raw: \(raw.prefix(120))")
+
+        // Strategy: direct URL first, parser only as fallback
+        // Most parsers return HTML pages that AVPlayer can't play
+
+        // If already a full URL, use it directly
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            AppLogger.log("getPlayUrl direct: \(raw.prefix(100))")
+            return raw
+        }
+
+        // If relative URL, prepend base URL
+        if raw.hasPrefix("/") {
+            if let apiURL = URL(string: baseURL) {
+                var components = URLComponents()
+                components.scheme = apiURL.scheme
+                components.host = apiURL.host
+                components.port = apiURL.port
+                components.path = raw
+                if let final = components.string {
+                    AppLogger.log("getPlayUrl relative: \(final.prefix(100))")
+                    return final
+                }
+            }
+        }
+
+        // Parser as last resort (most are web-page parsers, not stream parsers)
+        if let p = parserURL, !p.isEmpty {
+            let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+            let final = p + encoded
+            AppLogger.log("getPlayUrl via parser (fallback): \(final.prefix(120))")
+            return final
+        }
+
+        AppLogger.log("getPlayUrl fallback: \(raw.prefix(100))")
+        return raw
     }
 
     func ping() async -> Bool {

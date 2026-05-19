@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MediaCardView: View {
     let item: MediaItem
+    @Environment(FavoritesViewModel.self) private var favoritesVM
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -26,6 +27,19 @@ struct MediaCardView: View {
             }
             .frame(width: 140, height: 210)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(alignment: .bottom) {
+                if let progress = favoritesVM.getProgress(mediaId: item.id), progress.currentTime > 0, progress.totalTime > 0 {
+                    let pct = progress.currentTime / progress.totalTime
+                    Rectangle()
+                        .fill(.orange)
+                        .frame(height: 3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .leading) {
+                            Rectangle().fill(.orange).frame(width: 140 * CGFloat(pct), height: 3)
+                        }
+                        .opacity(0.8)
+                }
+            }
 
             // Title
             Text(item.name)

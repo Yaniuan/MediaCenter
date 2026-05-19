@@ -6,7 +6,7 @@ struct MediaDetail: Codable {
     let description: String
     let year: String?
     let episodes: [Episode]
-    let sources: [PlaySource]
+    var sources: [PlaySource]
 
     enum CodingKeys: String, CodingKey {
         case name = "vod_name"

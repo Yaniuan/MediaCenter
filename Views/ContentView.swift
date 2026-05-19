@@ -24,7 +24,7 @@ struct ContentView: View {
         .background(.ultraThinMaterial)
         .sheet(isPresented: $player.isPresentingPlayer) {
             PlayerView()
-                .frame(minWidth: 800, minHeight: 500)
+                .frame(minWidth: 640, minHeight: 400)
                 .preferredColorScheme(.dark)
         }
     }
