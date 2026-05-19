@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(PlayerViewModel.self) private var playerViewModel
     @AppStorage("opensubtitles_api_key") private var apiKey = ""
     @AppStorage("defaultSubtitleLanguage") private var defaultLanguage = "zh"
     @AppStorage("playbackVolume") private var playbackVolume: Double = 0.8
@@ -32,6 +33,7 @@ struct SettingsView: View {
                                     Text(String(format: "%.1fx", r)).tag(r)
                                 }
                             }.pickerStyle(.segmented).frame(width: 300)
+                        .onChange(of: playbackRate) { _, r in playerViewModel.setRate(Float(r)) }
                         }
                     }.padding(8)
                 }

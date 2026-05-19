@@ -78,7 +78,7 @@ final class SubtitleViewModel {
             onlineResults = try await subtitleService.searchSubtitles(
                 name: name,
                 year: year,
-                language: "zh"
+                language: UserDefaults.standard.string(forKey: "defaultSubtitleLanguage") ?? "zh"
             )
         } catch {
             searchError = error.localizedDescription

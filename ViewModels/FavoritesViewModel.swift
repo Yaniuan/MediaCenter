@@ -49,7 +49,7 @@ final class FavoritesViewModel {
     private let favoritesKey = "favorites_data"
     private let historyKey = "history_data"
     private let progressKey = "progress_data"
-    private let maxHistoryCount = 100
+    private var maxHistoryCount: Int { UserDefaults.standard.integer(forKey: "maxHistoryCount") }
 
     init() { loadAll() }
 

@@ -4,6 +4,7 @@ struct ContentView: View {
     @Environment(SourceManager.self) private var sourceManager
     @Environment(HomeViewModel.self) private var homeViewModel
     @Environment(PlayerViewModel.self) private var playerViewModel
+    @Environment(SearchViewModel.self) private var searchViewModel
 
     @AppStorage("lastSidebarTab") private var storedTab: String = ""
     @Environment(MessagesViewModel.self) private var messagesViewModel
@@ -81,11 +82,10 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showMessages) {
-            MessagesSheetView()
-        }
+        .overlay { MessagesPanel(isPresented: $showMessages) }
         .onAppear { restoreTab() }
         .onChange(of: selectedTab) { _, _ in
+            if playerViewModel.isPresentingPlayer && selectedTab != .home { playerViewModel.stop() }
             detailStack.removeAll()
             storedTab = selectedTab.rawValue
         }
@@ -94,6 +94,12 @@ struct ContentView: View {
         }
         .environment(\.navigateToDetail, NavigateToDetailAction { item in
             detailStack.append(item)
+        })
+        .environment(\.searchAction, SearchAction { query in
+            UserDefaults.standard.set(query, forKey: "pendingSearchQuery")
+            selectedTab = .home
+            searchViewModel.query = query
+            Task { searchViewModel.search(with: sourceManager.providers) }
         })
     }
 
@@ -107,7 +113,6 @@ struct ContentView: View {
     private var detailView: some View {
         switch selectedTab {
         case .home: HomeView()
-        case .search: SearchView()
         case .favorites: FavoritesView()
         case .history: HistoryView()
         case .sources: SourceManagerView()
@@ -116,6 +121,8 @@ struct ContentView: View {
         }
     }
 }
+
+// MARK: - NavigateToDetail
 
 struct NavigateToDetailAction {
     let action: (MediaItem) -> Void
@@ -131,13 +138,28 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: - SearchAction
+
+struct SearchAction {
+    let action: (String) -> Void
+    func callAsFunction(_ query: String) { action(query) }
+}
+struct SearchActionKey: EnvironmentKey {
+    static let defaultValue = SearchAction { _ in }
+}
+extension EnvironmentValues {
+    var searchAction: SearchAction {
+        get { self[SearchActionKey.self] }
+        set { self[SearchActionKey.self] = newValue }
+    }
+}
+
 enum SidebarTab: String, CaseIterable {
-    case home = "首页", search = "搜索", favorites = "收藏", history = "历史"
+    case home = "首页", favorites = "收藏", history = "历史"
     case media = "媒体", sources = "源管理", settings = "设置"
     var icon: String {
         switch self {
         case .home: "house.fill"
-        case .search: "magnifyingglass"
         case .favorites: "heart.fill"
         case .history: "clock.fill"
         case .media: "play.tv"

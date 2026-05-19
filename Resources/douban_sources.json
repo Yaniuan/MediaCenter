@@ -1,0 +1,45 @@
+{
+  "sites": [
+  "spiders": [],
+    {
+      "key": "douban_1080zy",
+      "name": "🎬┃高清资源",
+      "type": "3",
+      "api": "https://api.1080zyku.com/inc/apijson.php",
+      "searchable": "1",
+      "quickSearch": "1"
+    },
+    {
+      "key": "douban_ffzy",
+      "name": "🎬┃非凡资源",
+      "type": "3",
+      "api": "http://cj.ffzyapi.com/api.php/provide/vod/",
+      "searchable": "1",
+      "quickSearch": "1"
+    },
+    {
+      "key": "douban_lz",
+      "name": "🎬┃量子资源",
+      "type": "3",
+      "api": "https://cj.lziapi.com/api.php/provide/vod/",
+      "searchable": "1",
+      "quickSearch": "1"
+    },
+    {
+      "key": "douban_ikun",
+      "name": "🎬┃ikun资源",
+      "type": "3",
+      "api": "https://ikunzyapi.com/api.php/provide/vod/",
+      "searchable": "1",
+      "quickSearch": "1"
+    },
+    {
+      "key": "douban_gs",
+      "name": "🎬┃光速资源",
+      "type": "3",
+      "api": "https://api.guangsuapi.com/api.php/provide/vod/",
+      "searchable": "1",
+      "quickSearch": "1"
+    }
+  ]
+}

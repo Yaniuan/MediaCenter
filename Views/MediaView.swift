@@ -13,6 +13,8 @@ struct MediaView: View {
     @State private var groupedChannels: [(String, [M3UChannel])] = []
     @State private var selectedGroup: String?
     @State private var searchText = ""
+    @State private var renamingTabID: UUID?
+    @State private var renameText: String = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,8 +55,11 @@ struct MediaView: View {
 
             if selectedPlatform == .iptv {
                 iptvContent
+            } else if PersistentWebViewManager.persistentPlatforms.contains(selectedPlatform) {
+                persistentWebViewContent
             } else {
-                WebViewZStack(selected: selectedPlatform)
+                PlatformWebView(url: selectedPlatform.url)
+                    .id(selectedPlatform.rawValue)
             }
         }
         .onAppear {
@@ -65,6 +70,113 @@ struct MediaView: View {
         }
         .onChange(of: selectedPlatform) { _, p in platformName = p.rawValue }
         .task { await loadDefaultSource() }
+    }
+
+
+    // MARK: - Persistent WebView
+
+    @Environment(PersistentWebViewManager.self) private var webViewManager
+
+    @ViewBuilder
+    private var persistentWebViewContent: some View {
+        ZStack {
+            ForEach(Array(PersistentWebViewManager.persistentPlatforms), id: \.self) { p in
+                let isActive = selectedPlatform == p
+                if PersistentWebViewManager.multiTabPlatforms.contains(p) {
+                    VStack(spacing: 0) {
+                        if isActive {
+                            persistentTabBar(for: p)
+                        }
+                        ZStack {
+                            if let tabs = webViewManager.tabGroups[p] {
+                                ForEach(tabs) { tab in
+                                    PersistentMultiTabWebView(url: tab.url, platform: p, tabID: tab.id)
+                                        .opacity(isActive && webViewManager.activeTabs[p] == tab.id ? 1 : 0)
+                                        .allowsHitTesting(isActive && webViewManager.activeTabs[p] == tab.id)
+                                }
+                            }
+                        }
+                    }
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(isActive)
+                } else {
+                    if let url = PersistentWebViewManager.defaultURLs[p] {
+                        PersistentSingleWebView(url: url, platform: p)
+                            .opacity(isActive ? 1 : 0)
+                            .allowsHitTesting(isActive)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            for p in PersistentWebViewManager.multiTabPlatforms {
+                webViewManager.ensureTabs(for: p)
+            }
+        }
+        .onChange(of: selectedPlatform) { _, newP in
+            if PersistentWebViewManager.multiTabPlatforms.contains(newP) {
+                webViewManager.ensureTabs(for: newP)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func persistentTabBar(for platform: MediaPlatform) -> some View {
+        let tabs = webViewManager.tabGroups[platform] ?? []
+        let active = webViewManager.activeTabs[platform]
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(tabs) { tab in
+                    HStack(spacing: 4) {
+                        if renamingTabID == tab.id {
+                            TextField("", text: $renameText)
+                                .textFieldStyle(.plain)
+                                .font(.caption)
+                                .frame(width: 100)
+                                .onSubmit {
+                                    webViewManager.renameTab(tab.id, platform: platform, to: renameText.trimmingCharacters(in: .whitespaces))
+                                    renamingTabID = nil
+                                }
+                                .onExitCommand {
+                                    renamingTabID = nil
+                                }
+                        } else {
+                            Text(tab.title.isEmpty ? "新标签页" : tab.title)
+                                .font(.caption).fontWeight(tab.id == active ? .semibold : .regular)
+                                .lineLimit(1).frame(maxWidth: 120)
+                        }
+                        if tabs.count > 1 {
+                            Button(action: { webViewManager.closeTab(tab.id, platform: platform) }) {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(tab.id == active ? Color.accentColor : Color.secondary.opacity(0.2))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .contentShape(Rectangle())
+                    .onTapGesture { webViewManager.setActiveTab(tab.id, platform: platform) }
+                    .contextMenu {
+                        Button {
+                            renamingTabID = tab.id
+                            renameText = tab.title
+                        } label: {
+                            Label("重命名", systemImage: "pencil")
+                        }
+                    }
+                }
+                Button(action: { webViewManager.addTab(for: platform) }) {
+                    Image(systemName: "plus").font(.body).fontWeight(.medium)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.secondary.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }.buttonStyle(.plain)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+        }
     }
 
     // MARK: - IPTV
@@ -211,75 +323,13 @@ struct MediaView: View {
 struct WebViewZStack: View {
     let selected: MediaPlatform
 
-    private static let persistentPlatforms: Set<MediaPlatform> = [.douyin, .github, .zhihu, .bilibili]
-    private static let persistentURLs: [MediaPlatform: URL] = [
-        .douyin: URL(string: "https://www.douyin.com")!,
-        .github: URL(string: "https://github.com")!,
-        .zhihu: URL(string: "https://www.zhihu.com")!,
-        .bilibili: URL(string: "https://www.bilibili.com")!
-    ]
+    static let persistentPlatforms: Set<MediaPlatform> = [.douyin, .github, .zhihu, .bilibili, .google, .bing]
 
     var body: some View {
-        ZStack {
-            // Persistent platforms: always alive, hidden when not selected
-            ForEach(Array(Self.persistentPlatforms), id: \.self) { p in
-                PersistentPlatformView(url: Self.persistentURLs[p]!, isVisible: selected == p)
-                    .opacity(selected == p ? 1 : 0)
-                    .allowsHitTesting(selected == p)
-            }
-
-            // Destroy-on-switch platforms
-            if !Self.persistentPlatforms.contains(selected) && selected != .iptv {
-                PlatformWebView(url: selected.url)
-                    .id(selected.rawValue)
-            }
-        }
+        EmptyView()
     }
 }
 
-// MARK: - Persistent Platform WebView (keeps state)
-
-struct PersistentPlatformView: NSViewRepresentable {
-    let url: URL
-    let isVisible: Bool
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.allowsAirPlayForMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        let prefs = WKWebpagePreferences()
-        prefs.allowsContentJavaScript = true
-        config.defaultWebpagePreferences = prefs
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.navigationDelegate = context.coordinator
-        view.uiDelegate = context.coordinator
-        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        view.load(URLRequest(url: url))
-        return view
-    }
-
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
-
-    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard let navURL = navigationAction.request.url else { decisionHandler(.cancel); return }
-            if ["http","https","about","data"].contains(navURL.scheme?.lowercased() ?? "") {
-                if navigationAction.navigationType == .linkActivated {
-                    decisionHandler(.cancel); webView.load(URLRequest(url: navURL)); return
-                }
-                decisionHandler(.allow); return
-            }
-            decisionHandler(.cancel)
-        }
-        func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
-                     for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
-            if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
-        }
-    }
-}
 
 // MARK: - Douyin WebView (persistent + pause on hide)
 
@@ -425,21 +475,21 @@ struct WebView: NSViewRepresentable {
 // MARK: - Platforms
 
 enum MediaPlatform: String, CaseIterable {
-    case iptv, douyin, huya, douyu, bilibili, wb, github, zhihu
+    case iptv, douyin, huya, douyu, bilibili, wb, github, zhihu, google, bing
 
-    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .huya, .douyu, .bilibili, .wb, .github, .zhihu]
+    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .huya, .douyu, .bilibili, .wb, .github, .zhihu, .google, .bing]
     var name: String {
         switch self {
         case .iptv: "直播"; case .douyin: "抖音"; case .huya: "虎牙"
         case .douyu: "斗鱼"; case .bilibili: "B站"; case .wb: "微博"
-        case .github: "GitHub"; case .zhihu: "知乎"
+        case .github: "GitHub"; case .zhihu: "知乎"; case .google: "Google"; case .bing: "Bing"
         }
     }
     var icon: String {
         switch self {
         case .iptv: "tv"; case .douyin: "music.note"; case .huya: "gamecontroller"
         case .douyu: "fish"; case .bilibili: "play.rectangle"; case .wb: "bubble.right"
-        case .github: "chevron.left.forwardslash.chevron.right"; case .zhihu: "text.rectangle.page"
+        case .github: "chevron.left.forwardslash.chevron.right"; case .zhihu: "text.rectangle.page"; case .google: "magnifyingglass"; case .bing: "globe"
         }
     }
     var url: URL {
@@ -452,6 +502,8 @@ enum MediaPlatform: String, CaseIterable {
         case .wb: URL(string: "https://m.weibo.cn")!
         case .github: URL(string: "https://github.com")!
         case .zhihu: URL(string: "https://www.zhihu.com")!
+        case .bing: URL(string: "https://www.bing.com")!
+        case .google: URL(string: "https://www.google.com")!
     }
 }
 }

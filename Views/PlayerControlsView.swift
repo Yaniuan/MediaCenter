@@ -21,6 +21,7 @@ struct PlayerControlsView: View {
                     }
                 }
                 .tint(.orange)
+                        .onChange(of: player.volume) { _, v in player.setVolume(v) }
 
                 HStack {
                     Text(formatTime(player.currentTime))
@@ -48,6 +49,7 @@ struct PlayerControlsView: View {
                     Slider(value: $player.volume, in: 0...1)
                         .frame(width: 80)
                         .tint(.orange)
+                        .onChange(of: player.volume) { _, v in player.setVolume(v) }
                 }
 
                 Spacer()
@@ -58,6 +60,7 @@ struct PlayerControlsView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                    .onChange(of: player.rate) { _, r in player.setRate(r) }
                 .frame(width: 70)
 
                 Button {

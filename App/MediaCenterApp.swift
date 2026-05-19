@@ -10,6 +10,7 @@ struct MediaCenterApp: App {
     @State private var favoritesViewModel = FavoritesViewModel()
     @State private var detailViewModel = DetailViewModel()
     @State private var messagesViewModel = MessagesViewModel()
+    @State private var persistentWebViewManager = PersistentWebViewManager()
 
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
@@ -25,6 +26,7 @@ struct MediaCenterApp: App {
                 .environment(favoritesViewModel)
                 .environment(detailViewModel)
                 .environment(messagesViewModel)
+                .environment(persistentWebViewManager)
                 .onAppear {
                     DispatchQueue.main.async {
                         NSApp.activate(ignoringOtherApps: true)

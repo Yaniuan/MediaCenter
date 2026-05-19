@@ -9,6 +9,7 @@ struct HomeView: View {
     @State private var hasTriggeredLoad = false
     @State private var selectedCategory: Category?
     @AppStorage("lastHomeCategory") private var lastCategory: String = ""
+    @AppStorage("pendingSearchQuery") private var pendingSearchQuery = ""
     @State private var searchText = ""
     @FocusState private var searchFocused: Bool
 
@@ -56,6 +57,11 @@ struct HomeView: View {
         }
         .onChange(of: selectedCategory) { _, cat in
             lastCategory = cat?.name ?? ""
+        }
+        .onChange(of: pendingSearchQuery) { _, query in
+            guard !query.isEmpty else { return }
+            searchText = query
+            pendingSearchQuery = ""
         }
     }
 

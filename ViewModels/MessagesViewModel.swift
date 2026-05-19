@@ -7,9 +7,23 @@ final class MessagesViewModel {
     var messages: [Message] = []
     var isSyncing = false
     var syncError: String?
+    var doubanMovie: DoubanMovie?
+    var isFetchingDouban = false
+    var doubanError: String?
 
     var unreadCount: Int {
         messages.filter { !$0.isRead }.count
+    }
+
+    var pinnedMessage: Message {
+        Message(
+            id: "pinned-douban",
+            title: "📽️ 豆瓣每日推荐",
+            content: "点击查看今日豆瓣电影推荐",
+            timestamp: Date(),
+            isRead: false,
+            type: .pinned
+        )
     }
 
     private var readIDs: Set<String> = []
@@ -37,11 +51,12 @@ final class MessagesViewModel {
     }
 
     func deleteMessage(_ message: Message) {
+        guard message.type != .pinned else { return }
         messages.removeAll { $0.id == message.id }
     }
 
     func deleteAllMessages() {
-        messages.removeAll()
+        messages.removeAll { $0.type != .pinned }
     }
 
     // MARK: - GitHub Sync
@@ -57,6 +72,21 @@ final class MessagesViewModel {
             messages = applyReadState(releases)
         } catch {
             syncError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Douban
+
+    func fetchDoubanMovie() async {
+        guard !isFetchingDouban else { return }
+        isFetchingDouban = true
+        doubanError = nil
+        defer { isFetchingDouban = false }
+
+        do {
+            doubanMovie = try await DoubanService.fetchTodayMovie()
+        } catch {
+            doubanError = error.localizedDescription
         }
     }
 

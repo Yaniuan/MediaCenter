@@ -258,6 +258,13 @@ final class SourceManager {
 
     /// Load ALL configs IN PARALLEL, merge providers
     private func loadSavedSources() async {
+        // Load bundled douban sources
+        if let bundledURL = Bundle.main.url(forResource: "douban_sources", withExtension: "json"),
+           let data = try? Data(contentsOf: bundledURL),
+           let config = try? JSONDecoder().decode(TVBoxConfig.self, from: data) {
+            addProviders(from: config)
+            AppLogger.log("Merged bundled douban_sources: +(providers.count) total")
+        }
         var allURLs = defaultSourceURLs
         let saved = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
         for url in saved where !allURLs.contains(url) {
