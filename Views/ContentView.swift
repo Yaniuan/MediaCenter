@@ -47,6 +47,13 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .onChange(of: selectedTab) { _, _ in detailStack.removeAll() }
+        .onChange(of: detailStack.count) { _, _ in
+            // Snap window back after navigation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                guard let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
+                window.setContentSize(NSSize(width: 1200, height: 820))
+            }
+        }
         .onChange(of: playerViewModel.isPresentingPlayer) { _, presenting in
             if presenting { selectedTab = .home }
         }

@@ -26,6 +26,10 @@ struct MediaCenterApp: App {
                 .onAppear {
                     DispatchQueue.main.async {
                         NSApp.activate(ignoringOtherApps: true)
+                        if let window = NSApp.mainWindow ?? NSApp.keyWindow {
+                            window.setContentSize(NSSize(width: 1200, height: 820))
+                            window.minSize = NSSize(width: 900, height: 600)
+                        }
                     }
                 }
         }
