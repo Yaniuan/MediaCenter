@@ -35,9 +35,7 @@ final class PlayerViewModel {
         currentEpisode = episode
         currentEpisodeName = episode.name
         self.allSources = allSources
-        if !allSources.isEmpty {
-            triedSourceKeys = [source.sourceKey ?? ""]
-        }
+        triedSourceKeys = []  // Don't pre-mark; let failure handler add
         playUrl = url
         currentTime = 0
         totalTime = 1
