@@ -29,7 +29,7 @@ struct MediaView: View {
             if selectedPlatform == .iptv {
                 iptvContent
             } else {
-                WebView(url: selectedPlatform.url)
+                WebViewZStack(selected: selectedPlatform)
             }
         }
         .onAppear {
@@ -201,6 +201,10 @@ struct MediaView: View {
 // MARK: - Platforms
 
 enum MediaPlatform: String, CaseIterable {
+
+    /// All web-based platforms (excluding IPTV)
+    static let webPlatforms: [MediaPlatform] = [.douyin, .huya, .douyu, .bilibili, .wb]
+
     case iptv, douyin, huya, douyu, bilibili, wb
 
     var name: String {
@@ -275,6 +279,23 @@ struct WebView: NSViewRepresentable {
                      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let navURL = navigationAction.request.url { webView.load(URLRequest(url: navURL)) }
             return nil
+        }
+    }
+}
+
+// MARK: - Persistent WebView ZStack (keeps state across tab switches)
+
+struct WebViewZStack: View {
+    let selected: MediaPlatform
+
+    var body: some View {
+        ZStack {
+            ForEach(MediaPlatform.webPlatforms, id: \.rawValue) { platform in
+                WebView(url: platform.url)
+                    .opacity(selected == platform ? 1 : 0)
+                    .allowsHitTesting(selected == platform)
+                    .disabled(selected != platform)
+            }
         }
     }
 }
