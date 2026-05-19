@@ -15,6 +15,11 @@ struct ContentView: View {
                 .frame(width: 200)
                 .background(.regularMaterial)
 
+            // Divider
+            Rectangle()
+                .fill(.quaternary)
+                .frame(width: 1)
+
             // Content area
             ZStack {
                 if playerViewModel.isPresentingPlayer {
@@ -37,11 +42,22 @@ struct ContentView: View {
                         }
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.regularMaterial)
-                        Divider()
+                        Rectangle().fill(.quaternary).frame(height: 1)
                         DetailView(item: item)
                     }
                 } else {
-                    detailView
+                    VStack(spacing: 0) {
+                        // Consistent header bar
+                        HStack {
+                            Text(selectedTab.rawValue)
+                                .font(.title3).fontWeight(.semibold)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial)
+                        Rectangle().fill(.quaternary).frame(height: 1)
+                        detailView
+                    }
                 }
             }
         }

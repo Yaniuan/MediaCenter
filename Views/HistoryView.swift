@@ -9,77 +9,97 @@ struct HistoryView: View {
     var body: some View {
         Group {
             if viewModel.history.isEmpty {
-                ContentUnavailableView(
-                    "暂无播放历史",
-                    systemImage: "clock",
-                    description: Text("开始播放影片后自动记录")
-                )
-            } else {
-                List {
-                    ForEach(viewModel.history, id: \.id) { entry in
-                        let item = MediaItem(id: entry.mediaId, name: entry.name, cover: entry.cover,
-                                             year: nil, area: nil, type: nil,
-                                             sourceKey: entry.sourceKey, remarks: nil)
-                        VStack(spacing: 0) {
-                            Button { navigateToDetail(item) } label: {
-                                historyRow(entry: entry)
-                            }
-                            .buttonStyle(.plain)
-
-                            // Progress bar
-                            if entry.currentTime > 0, entry.totalTime > 0 {
-                                let pct = min(entry.currentTime / entry.totalTime, 1.0)
-                                GeometryReader { geo in
-                                    ZStack(alignment: .leading) {
-                                        Rectangle()
-                                            .fill(.quaternary)
-                                            .frame(height: 3)
-                                        Rectangle()
-                                            .fill(.orange)
-                                            .frame(width: geo.size.width * CGFloat(pct), height: 3)
-                                    }
-                                }
-                                .frame(height: 3)
-                                .padding(.leading, 76)
-                                .padding(.trailing, 8)
-                            }
-                        }
-                        .contextMenu {
-                            if entry.currentTime > 0 {
-                                Button {
-                                    resumePlayback(entry: entry)
-                                } label: {
-                                    Label("继续播放", systemImage: "play.fill")
-                                }
-                            }
-                            Button(role: .destructive) {
-                                viewModel.removeHistoryEntry(entry)
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                        }
-                    }
-                    .onDelete { indexSet in
-                        for i in indexSet.sorted(by: >) {
-                            viewModel.removeHistoryEntry(viewModel.history[i])
-                        }
-                    }
+                VStack {
+                    Spacer()
+                    ContentUnavailableView(
+                        "暂无播放历史",
+                        systemImage: "clock",
+                        description: Text("开始播放影片后自动记录")
+                    )
+                    Spacer()
                 }
-            }
-        }
-        .navigationTitle("播放历史")
-        .toolbar {
-            if !viewModel.history.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(role: .destructive) {
-                        viewModel.clearHistory()
-                    } label: {
-                        Label("清空", systemImage: "trash")
+            } else {
+                VStack(spacing: 0) {
+                    // Clear button bar
+                    HStack {
+                        Spacer()
+                        Text("共 \(viewModel.history.count) 条")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button(role: .destructive) {
+                            viewModel.clearHistory()
+                        } label: {
+                            Label("清空记录", systemImage: "trash")
+                                .font(.caption)
+                        }
+                        .buttonStyle(.borderless)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+
+                    List {
+                        ForEach(viewModel.history, id: \.id) { entry in
+                            historyEntryView(entry: entry)
+                        }
+                        .onDelete { indexSet in
+                            for i in indexSet.sorted(by: >) {
+                                viewModel.removeHistoryEntry(viewModel.history[i])
+                            }
+                        }
+                    }
+                    .listStyle(.inset)
+                    .scrollContentBackground(.hidden)
                 }
             }
         }
         .onAppear { viewModel.loadAll() }
+    }
+
+    // MARK: - History Entry
+
+    @ViewBuilder
+    private func historyEntryView(entry: HistoryEntry) -> some View {
+        let item = MediaItem(id: entry.mediaId, name: entry.name, cover: entry.cover,
+                             year: nil, area: nil, type: nil,
+                             sourceKey: entry.sourceKey, remarks: nil)
+        VStack(spacing: 0) {
+            Button { navigateToDetail(item) } label: {
+                historyRow(entry: entry)
+            }
+            .buttonStyle(.plain)
+
+            // Progress bar
+            if entry.currentTime > 0, entry.totalTime > 0 {
+                let pct = min(entry.currentTime / entry.totalTime, 1.0)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle()
+                            .fill(.quaternary)
+                            .frame(height: 3)
+                        Rectangle()
+                            .fill(.orange)
+                            .frame(width: geo.size.width * CGFloat(pct), height: 3)
+                    }
+                }
+                .frame(height: 3)
+                .padding(.leading, 76)
+                .padding(.trailing, 8)
+            }
+        }
+        .contextMenu {
+            if entry.currentTime > 0 {
+                Button {
+                    resumePlayback(entry: entry)
+                } label: {
+                    Label("继续播放", systemImage: "play.fill")
+                }
+            }
+            Button(role: .destructive) {
+                viewModel.removeHistoryEntry(entry)
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
     }
 
     // MARK: - Row
@@ -132,7 +152,6 @@ struct HistoryView: View {
     private func resumePlayback(entry: HistoryEntry) {
         AppLogger.log("Resume playback: \(entry.name) \(entry.episodeName) at \(entry.currentTime)s")
 
-        // Use the preferred (last successful) source if available
         let preferredKey = viewModel.getPreferredSource(mediaId: entry.mediaId) ?? entry.sourceKey
         let episode = Episode(name: entry.episodeName, url: entry.episodeUrl)
         let source = PlaySource(name: "", sourceKey: preferredKey, episodes: [episode])
@@ -141,7 +160,6 @@ struct HistoryView: View {
                              sourceKey: preferredKey, remarks: nil)
         playerViewModel.pendingSeek = entry.currentTime
 
-        // Play immediately with stored URL, load backup sources in background
         playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl)
 
         Task {

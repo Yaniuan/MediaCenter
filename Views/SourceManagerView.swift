@@ -7,9 +7,9 @@ struct SourceManagerView: View {
     var body: some View {
         @Bindable var vm = settingsViewModel
 
-        VStack(alignment: .leading, spacing: 16) {
-            // Add source
-            HStack {
+        VStack(spacing: 0) {
+            // Top bar: add source + refresh
+            HStack(spacing: 8) {
                 TextField("输入源配置URL", text: $vm.sourceURLInput)
                     .textFieldStyle(.roundedBorder)
 
@@ -20,20 +20,48 @@ struct SourceManagerView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(.orange)
                 .disabled(vm.sourceURLInput.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                Divider().frame(height: 20)
+
+                Button {
+                    Task { await sourceManager.reloadAllSources() }
+                } label: {
+                    Label("刷新", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .disabled(sourceManager.isLoading)
             }
-            .padding(.horizontal)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
 
             // Status
-            if !sourceManager.loadStatus.isEmpty {
-                Text(sourceManager.loadStatus)
-                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
-            }
+            HStack(spacing: 12) {
+                if !sourceManager.loadStatus.isEmpty {
+                    Text(sourceManager.loadStatus)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if let error = sourceManager.errorMessage {
+                    Text(error).foregroundStyle(.red).font(.caption).lineLimit(1)
+                }
+                Spacer()
+                Text("\(sourceManager.providers.count) 个源")
+                    .font(.caption).foregroundStyle(.secondary)
 
-            if let error = sourceManager.errorMessage {
-                Text(error).foregroundStyle(.red).font(.callout).padding(.horizontal)
-            }
+                Button {
+                    Task { await vm.checkHealth(of: sourceManager) }
+                } label: {
+                    Label("健康检测", systemImage: "heart.text.square")
+                        .font(.caption)
+                }
+                .buttonStyle(.bordered)
+                .disabled(vm.isChecking)
 
-            Divider()
+                if vm.isChecking { ProgressView().scaleEffect(0.6) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+
+            Rectangle().fill(.quaternary).frame(height: 1)
 
             // Provider list
             List {
@@ -63,6 +91,8 @@ struct SourceManagerView: View {
                     }
                 }
             }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
             .overlay {
                 if sourceManager.isLoading {
                     ProgressView("加载数据源...")
@@ -74,37 +104,6 @@ struct SourceManagerView: View {
                         description: Text("输入 TVBox 配置 URL 添加数据源")
                     )
                 }
-            }
-
-            HStack {
-                Button {
-                    Task { await vm.checkHealth(of: sourceManager) }
-                } label: {
-                    Label("健康检测", systemImage: "heart.text.square")
-                }
-                .buttonStyle(.bordered)
-                .disabled(vm.isChecking)
-
-                if vm.isChecking { ProgressView().scaleEffect(0.7) }
-
-                Spacer()
-
-                Text("\(sourceManager.providers.count) 个源")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal)
-        }
-        .padding(.vertical)
-        .navigationTitle("源管理")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task { await sourceManager.reloadAllSources() }
-                } label: {
-                    Label("刷新", systemImage: "arrow.clockwise")
-                }
-                .disabled(sourceManager.isLoading)
-                .help("重新加载所有源")
             }
         }
     }

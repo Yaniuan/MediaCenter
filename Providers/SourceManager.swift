@@ -152,6 +152,10 @@ final class SourceManager {
         "http://tvbox.xn--4kq62z5rby2qupq9ub.xyz/",
         // === 肥猫软件 ===
         "https://mp-064c2f8f-83e1-4bd3-a4a5-103f278b40df.cdn.bspapp.com/cloudstorage/bd112246-eb72-4aeb-8566-c80aafcd42a7.bmp",
+        // === 霜辉月明py ===
+        "https://999740.xyz/raw.githubusercontent.com/lm317379829/PyramidStore/pyramid/py.json",
+        // === okjack ===
+        "https://jihulab.com/okcaptain/kko/raw/main/ok.txt",
         // === 其他 ===
         "https://youdu.fan/DC.txt",
         "https://qixing.myhkw.com/DC.txt",
