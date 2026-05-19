@@ -108,6 +108,34 @@ final class SourceManager {
         "https://szyyds.cn/tv/x.json",
         // === 一十线路 ===
         "http://jin.锦哥哥.love",
+        // === 欧歌 多仓/备用 ===
+        "http://tv.nxog.top",
+        "http://tv.nxog.top/api.php?mz=xb&id=1&b=欧歌",
+        "http://vip.nxog.top/",
+        "http://tv.nxog.top/api.php?mz=xb&id=1&b=白嫖小蚂蚁",
+        // === 毒盒 多线路 ===
+        "https://tv.youdu.fan:666",
+        // === 恒星育华学堂 ===
+        "http://恒星.net/ZC.json",
+        // === 全网影视 ===
+        "http://ww.weidonglong.com/ysc50311.json",
+        // === 天微科技 ===
+        "http://tvkj.top/DC.txt",
+        // === 小盒子 ===
+        "http://xhztv.top/tvbox.txt",
+        "http://xhztv.top/DC.txt",
+        // === 摸鱼多线路 ===
+        "http://小鱼干.摸鱼儿.top",
+        // === 西夏影视 ===
+        "https://d.kstore.space/download/2912/xx888.json",
+        // === 无邪优选仓 ===
+        "https://www.gitlink.org.cn/api/wxrj/wx/raw/wx.json?ref=master",
+        // === 宝盒视界 ===
+        "https://gh.con.sh/https://raw.githubusercontent.com/guot55/yg/main/dc2.json",
+        // === 挺好分享多线路 ===
+        "http://ztha.top/TVBox/FLCK.json",
+        // === 可视仓库 ===
+        "http://itvbox.cc/可视仓库",
         // === qq json ===
         "https://ghproxy.net/https://raw.githubusercontent.com/yyfxz/qqtv/main/qq.json",
         // === 其他 ===
