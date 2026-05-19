@@ -434,9 +434,11 @@ struct PlayerView: View {
     // MARK: - Episode Picker
 
     private var episodePickerView: some View {
+        // Deduplicate by episode number to avoid repeats across sources
+        var seen = Set<Int>()
         let allEpisodes = viewModel.allSources
             .flatMap { $0.episodes }
-            .uniqued(by: \.name)
+            .filter { seen.insert(extractEpisodeNumber($0.name)).inserted }
             .sorted { extractEpisodeNumber($0.name) < extractEpisodeNumber($1.name) }
 
         return VStack(spacing: 0) {
@@ -456,7 +458,7 @@ struct PlayerView: View {
                                     Text(formatEpisodeName(ep.name))
                                         .font(.body)
                                     Spacer()
-                                    if ep.name == viewModel.currentEpisodeName {
+                                    if extractEpisodeNumber(ep.name) == extractEpisodeNumber(viewModel.currentEpisodeName) {
                                         Image(systemName: "checkmark")
                                             .foregroundStyle(.orange)
                                     }
@@ -477,19 +479,22 @@ struct PlayerView: View {
     }
 
     private func playEpisode(_ episode: Episode) {
-        // Find all sources that have this episode, ordered by preference
+        // Find all sources that have this episode number
+        let epNum = extractEpisodeNumber(episode.name)
         let matchingSources = viewModel.allSources.filter { src in
-            src.episodes.contains(where: { $0.name == episode.name })
+            src.episodes.contains(where: { extractEpisodeNumber($0.name) == epNum })
         }
         guard !matchingSources.isEmpty else { return }
 
         Task {
             // Try each source until one resolves a playable URL
             for src in matchingSources {
+                // Get the actual episode from this source (not the generic one)
+                guard let srcEpisode = src.episodes.first(where: { extractEpisodeNumber($0.name) == epNum }) else { continue }
                 let key = src.sourceKey ?? ""
-                var url = episode.url
+                var url = srcEpisode.url
                 if let provider = sourceManager.providers.find(by: key) {
-                    if let resolved = try? await provider.getPlayUrl(episode: episode) {
+                    if let resolved = try? await provider.getPlayUrl(episode: srcEpisode) {
                         url = resolved
                     }
                 }
@@ -499,8 +504,8 @@ struct PlayerView: View {
                 if status == 200 || status == 0 {
                     // status 0 means HEAD failed but GET might work (some servers reject HEAD)
                     await MainActor.run {
-                        viewModel.currentEpisode = episode
-                        viewModel.currentEpisodeName = episode.name
+                        viewModel.currentEpisode = srcEpisode
+                        viewModel.currentEpisodeName = srcEpisode.name
                         viewModel.currentSource = src
                         viewModel.triedSourceKeys = []
                         viewModel.failedDomains = []
