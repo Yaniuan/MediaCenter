@@ -49,6 +49,7 @@ enum LivePlatformAPI {
     // MARK: - Bilibili
 
     static func bilibiliCategories() async throws -> [LiveCategory] {
+        AppLogger.log("LiveAPI: fetching bilibili categories...")
         let url = URL(string: "https://api.live.bilibili.com/room/v1/Area/getList")!
         var req = URLRequest(url: url)
         req.setValue(mobileUA, forHTTPHeaderField: "User-Agent")
@@ -56,25 +57,24 @@ enum LivePlatformAPI {
 
         let (data, _) = try await session.data(for: req)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let dataDict = json["data"] as? [String: Any] else {
+              let areas = json["data"] as? [[String: Any]] else {
             return []
         }
 
         var categories: [LiveCategory] = []
-        if let list = dataDict["list"] as? [[String: Any]] {
-            for area in list {
-                let id = area["id"].map { "\($0)" } ?? ""
-                let name = area["name"] as? String ?? ""
-                categories.append(LiveCategory(id: id, name: name, parentId: nil))
-                if let subList = area["list"] as? [[String: Any]] {
-                    for sub in subList {
-                        let sid = sub["id"].map { "\($0)" } ?? ""
-                        let sname = sub["name"] as? String ?? ""
-                        categories.append(LiveCategory(id: sid, name: sname, parentId: id))
-                    }
+        for area in areas {
+            let id = area["id"].map { "\($0)" } ?? ""
+            let name = area["name"] as? String ?? ""
+            categories.append(LiveCategory(id: id, name: name, parentId: nil))
+            if let subList = area["list"] as? [[String: Any]] {
+                for sub in subList {
+                    let sid = sub["id"].map { "\($0)" } ?? ""
+                    let sname = sub["name"] as? String ?? ""
+                    categories.append(LiveCategory(id: sid, name: sname, parentId: id))
                 }
             }
         }
+        AppLogger.log("LiveAPI: bilibili categories count=\(categories.count)")
         return categories
     }
 
@@ -90,6 +90,7 @@ enum LivePlatformAPI {
               let dataDict = json["data"] as? [String: Any],
               let list = dataDict["list"] as? [[String: Any]] else { return [] }
 
+        AppLogger.log("LiveAPI: bilibili rooms count=\(list.count)")
         return list.compactMap { room in
             guard let roomId = room["roomid"] as? Int,
                   let title = room["title"] as? String else { return nil }
@@ -98,7 +99,7 @@ enum LivePlatformAPI {
                 ownerName: room["uname"] as? String ?? "",
                 cover: room["cover"] as? String ?? "",
                 online: room["online"] as? Int ?? 0,
-                category: dataDict["area_name"] as? String ?? "",
+                category: room["area_name"] as? String ?? "",
                 platform: .bilibili
             )
         }
@@ -159,6 +160,7 @@ enum LivePlatformAPI {
     // MARK: - Douyu
 
     static func douyuCategories() async throws -> [LiveCategory] {
+        AppLogger.log("LiveAPI: fetching douyu categories...")
         let url = URL(string: "https://m.douyu.com/api/cate/list")!
         var req = URLRequest(url: url)
         req.setValue("https://m.douyu.com", forHTTPHeaderField: "Referer")
@@ -166,11 +168,12 @@ enum LivePlatformAPI {
         let (data, _) = try await session.data(for: req)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let dataDict = json["data"] as? [String: Any],
-              let cateList = dataDict["cate2_list"] as? [[String: Any]] else { return [] }
+              let cateList = dataDict["cate2Info"] as? [[String: Any]] else { return [] }
 
+        AppLogger.log("LiveAPI: douyu categories count=\(cateList.count)")
         return cateList.compactMap { cate in
-            guard let cid = cate["cid"] as? Int,
-                  let cname = cate["cname"] as? String else { return nil }
+            guard let cid = cate["cate2Id"] as? Int,
+                  let cname = cate["cate2Name"] as? String else { return nil }
             return LiveCategory(id: "\(cid)", name: cname, parentId: nil)
         }
     }

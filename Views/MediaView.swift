@@ -28,8 +28,6 @@ struct MediaView: View {
 
             if selectedPlatform == .iptv {
                 iptvContent
-            } else if MediaPlatform.nativePlatforms.contains(selectedPlatform) {
-                nativeLiveView
             } else {
                 WebViewZStack(selected: selectedPlatform)
             }
@@ -47,11 +45,7 @@ struct MediaView: View {
 
     @ViewBuilder
     private var nativeLiveView: some View {
-        switch selectedPlatform {
-        case .bilibili: LiveRoomsView(platform: .bilibili)
-        case .douyu: LiveRoomsView(platform: .douyu)
-        default: EmptyView()
-        }
+        LiveRoomsView(platform: .douyu)
     }
     // MARK: - IPTV Content
 
@@ -214,8 +208,8 @@ struct MediaView: View {
 enum MediaPlatform: String, CaseIterable {
 
     /// All web-based platforms (excluding IPTV)
-    static let webPlatforms: [MediaPlatform] = [.douyin, .huya, .wb]
-    static let nativePlatforms: [MediaPlatform] = [.bilibili, .douyu]
+    static let webPlatforms: [MediaPlatform] = [.douyin, .huya, .douyu, .bilibili, .wb]
+    
 
     case iptv, douyin, huya, douyu, bilibili, wb
 
@@ -236,8 +230,8 @@ enum MediaPlatform: String, CaseIterable {
         case .iptv: URL(string: "about:blank")!
         case .douyin: URL(string: "https://www.douyin.com")!
         case .huya: URL(string: "https://www.huya.com")!
-        case .douyu: URL(string: "https://www.douyu.com")!
-        case .bilibili: URL(string: "https://www.bilibili.com")!
+        case .douyu: URL(string: "https://m.douyu.com")!
+        case .bilibili: URL(string: "https://live.bilibili.com")!
         case .wb: URL(string: "https://m.weibo.cn")!
         }
     }
