@@ -26,26 +26,33 @@ final class DetailViewModel {
                 detail.sources[i].sourceKey = sourceKey
             }
 
-            // Try other providers for the same show
+            // Try a few other providers for the same show (parallel, max 5)
             let showName = detail.name
-            for otherProvider in providers where otherProvider.sourceKey != sourceKey && otherProvider.isHealthy {
-                guard let matches = try? await otherProvider.search(keyword: showName, page: 1),
-                      !matches.isEmpty else { continue }
-                // Find the best match
-                let bestMatch: MediaItem?
-                if let exact = matches.first(where: { $0.name == showName }) {
-                    bestMatch = exact
-                } else {
-                    bestMatch = matches.first
+            let otherProviders = providers
+                .filter { $0.sourceKey != sourceKey && $0.isHealthy }
+                .prefix(5)
+
+            await withTaskGroup(of: (String, [PlaySource])?.self) { group in
+                for otherProvider in otherProviders {
+                    let prov = otherProvider
+                    group.addTask {
+                        guard let matches = try? await prov.search(keyword: showName, page: 1),
+                              !matches.isEmpty else { return nil }
+                        let bestMatch = matches.first(where: { $0.name == showName }) ?? matches.first
+                        guard let match = bestMatch,
+                              let otherDetail = try? await prov.getDetail(id: match.id) else { return nil }
+                        var sources: [PlaySource] = []
+                        for var src in otherDetail.sources {
+                            src.sourceKey = prov.sourceKey
+                            let renamed = PlaySource(name: "[\(prov.sourceName)] \(src.name)", sourceKey: prov.sourceKey, episodes: src.episodes)
+                            sources.append(renamed)
+                        }
+                        return (prov.sourceName, sources)
+                    }
                 }
-                guard let match = bestMatch else { continue }
-                guard let otherDetail = try? await otherProvider.getDetail(id: match.id) else { continue }
-                for var src in otherDetail.sources {
-                    // Prefix source name with provider name
-                    let prefixedName = "[\(otherProvider.sourceName)] \(src.name)"
-                    src.sourceKey = otherProvider.sourceKey
-                    let renamed = PlaySource(name: prefixedName, sourceKey: otherProvider.sourceKey, episodes: src.episodes)
-                    detail.sources.append(renamed)
+                for await result in group {
+                    guard let (_, sources) = result else { continue }
+                    detail.sources.append(contentsOf: sources)
                 }
             }
 

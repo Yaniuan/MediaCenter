@@ -210,32 +210,28 @@ struct EpisodeListView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                 ForEach(source.episodes) { episode in
                     Button {
+                        let progress = favoritesViewModel.getProgress(mediaId: item.id)
+                        favoritesViewModel.addHistory(
+                            mediaId: item.id,
+                            name: item.name,
+                            cover: item.cover,
+                            episodeName: episode.name,
+                            episodeUrl: episode.url,
+                            sourceKey: item.sourceKey,
+                            currentTime: progress?.currentTime ?? 0,
+                            totalTime: progress?.totalTime ?? 0
+                        )
+                        // Play immediately with raw URL, resolve better URL in background
+                        playerViewModel.play(item: item, source: source, episode: episode, url: episode.url, allSources: allSources)
+                        // Background: try to resolve a better URL via the provider
                         Task {
-                            let resolvedURL: String
-                            if let provider = provider {
-                                do {
-                                    resolvedURL = try await provider.getPlayUrl(episode: episode)
-                                } catch {
-                                    resolvedURL = episode.url
+                            if let prov = provider,
+                               let resolved = try? await prov.getPlayUrl(episode: episode),
+                               resolved != episode.url {
+                                await MainActor.run {
+                                    playerViewModel.playUrl = resolved
                                 }
-                            } else {
-                                resolvedURL = episode.url
                             }
-
-                            let progress = favoritesViewModel.getProgress(mediaId: item.id)
-                            favoritesViewModel.addHistory(
-                                mediaId: item.id,
-                                name: item.name,
-                                cover: item.cover,
-                                episodeName: episode.name,
-                                episodeUrl: resolvedURL,
-                                sourceKey: item.sourceKey,
-                                currentTime: progress?.currentTime ?? 0,
-                                totalTime: progress?.totalTime ?? 0
-                            )
-
-                            AppLogger.log("Playing URL: \(resolvedURL.prefix(150))")
-                            playerViewModel.play(item: item, source: source, episode: episode, url: resolvedURL, allSources: allSources)
                         }
                     } label: {
                         Text(episode.name)

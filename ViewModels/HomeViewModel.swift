@@ -15,6 +15,10 @@ final class HomeViewModel {
     private static let maxConcurrency = 5
 
     func loadHomeData(providers: [any ResourceProvider]) async {
+        // Show cached data immediately if available
+        if categories.isEmpty, let cached = loadCachedCategories() {
+            categories = cached
+        }
         let myLoadID = UUID(); loadID = myLoadID
         AppLogger.log("HomeViewModel.loadHomeData: \(providers.count) providers")
         guard !providers.isEmpty else {
@@ -88,7 +92,26 @@ final class HomeViewModel {
         for cat in allCategories { merged[cat.name, default: []].append(contentsOf: cat.items) }
         categories = merged.map { Category(name: $0.key, items: $0.value) }.sorted { $0.name < $1.name }
         errorMessage = nil
+        saveCachedCategories(categories)
         AppLogger.log("HomeViewModel done: \(categories.count) merged categories")
+    }
+
+    // MARK: - Cache
+
+    private let cacheKey = "home_categories_cache"
+    private let cacheTimestampKey = "home_cache_timestamp"
+
+    private func loadCachedCategories() -> [Category]? {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey),
+              let decoded = try? JSONDecoder().decode([Category].self, from: data) else { return nil }
+        AppLogger.log("HomeViewModel: loaded \(decoded.count) cached categories")
+        return decoded
+    }
+
+    private func saveCachedCategories(_ cats: [Category]) {
+        guard let data = try? JSONEncoder().encode(cats) else { return }
+        UserDefaults.standard.set(data, forKey: cacheKey)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: cacheTimestampKey)
     }
 }
 
