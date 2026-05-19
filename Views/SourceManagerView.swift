@@ -96,5 +96,16 @@ struct SourceManagerView: View {
         }
         .padding(.vertical)
         .navigationTitle("源管理")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await sourceManager.reloadAllSources() }
+                } label: {
+                    Label("刷新", systemImage: "arrow.clockwise")
+                }
+                .disabled(sourceManager.isLoading)
+                .help("重新加载所有源")
+            }
+        }
     }
 }

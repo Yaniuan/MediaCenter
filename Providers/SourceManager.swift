@@ -311,4 +311,15 @@ final class SourceManager {
         loadStatus = isReady ? "✅ \(providers.count) 源" : "无可用源"
         AppLogger.log("loadSavedSources done: ready=\(isReady) providers=\(providers.count)")
     }
+
+    func reloadAllSources() async {
+        AppLogger.log("SourceManager.reloadAllSources: clearing \(providers.count) providers")
+        providers.removeAll()
+        isReady = false
+        totalSitesFound = 0
+        directSitesFound = 0
+        globalParserURL = nil
+        loadStatus = "重新加载..."
+        await loadSavedSources()
+    }
 }
