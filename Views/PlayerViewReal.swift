@@ -118,6 +118,12 @@ struct PlayerView: View {
             }
         }
         .background(.black)
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.space) {
+            viewModel.togglePlayPause()
+            return .handled
+        }
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.3)) {
                 viewModel.toggleControls()
