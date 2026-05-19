@@ -27,6 +27,11 @@ struct ContentView: View {
             }
         }
         .background(.ultraThinMaterial)
+        .onChange(of: playerViewModel.isPresentingPlayer) { _, presenting in
+            if presenting {
+                selectedTab = .home
+            }
+        }
     }
 
     @ViewBuilder
