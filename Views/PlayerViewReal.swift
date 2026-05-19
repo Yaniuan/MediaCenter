@@ -139,13 +139,23 @@ struct PlayerView: View {
     // MARK: - URL Encoding
 
     private func encodeURL(_ raw: String) -> URL? {
-        // Try raw URL first (Swift handles non-ASCII on macOS 14+)
+        // 1. Try direct — Swift natively handles Chinese hostnames (→ Punycode)
         if let url = URL(string: raw) { return url }
-        // Fallback: encode non-ASCII chars while keeping URL structure intact
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.insert(charactersIn: ":/?&=.#%")
-        guard let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return URL(string: encoded)
+        // 2. Fallback: encode only path+query, keep hostname as-is
+        var enc = raw
+        if let schemeEnd = raw.range(of: "://") {
+            let afterScheme = raw[schemeEnd.upperBound...]
+            if let pathStart = afterScheme.firstIndex(of: "/") {
+                let hostPart = String(raw[...raw.index(before: pathStart)])
+                let pathQuery = String(raw[pathStart...])
+                var allowed = CharacterSet.urlPathAllowed
+                allowed.insert(charactersIn: "?&=#%")
+                if let encodedPath = pathQuery.addingPercentEncoding(withAllowedCharacters: allowed) {
+                    enc = hostPart + encodedPath
+                }
+            }
+        }
+        return URL(string: enc)
     }
 
     // MARK: - Error Overlay

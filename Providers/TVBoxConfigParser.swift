@@ -6,17 +6,31 @@ actor TVBoxConfigParser {
     func parseConfig(from urlString: String) async throws -> TVBoxConfig {
         let url: URL
         if urlString.hasPrefix("http") {
-            // Percent-encode non-ASCII characters (Chinese domain names, query params)
-            // Keep standard URL characters intact, encode only the rest
-            var allowed = CharacterSet.urlQueryAllowed
-            allowed.insert(charactersIn: ":/?&=.#%")
-            let encoded = urlString.addingPercentEncoding(withAllowedCharacters: allowed)
-                ?? urlString
-            guard let u = URL(string: encoded) else {
-                AppLogger.log("Parser invalid URL: \(urlString.prefix(80))")
-                throw ParserError.invalidURL
+            // 1. Try direct — Swift natively handles Chinese hostnames (→ Punycode)
+            if let u = URL(string: urlString) {
+                url = u
+            } else {
+                // 2. Fallback: encode only the path+query, keep hostname as-is
+                //    (percent-encoded hostnames break DNS because Punycode is needed)
+                var enc = urlString
+                if let schemeEnd = urlString.range(of: "://") {
+                    let afterScheme = urlString[schemeEnd.upperBound...]
+                    if let pathStart = afterScheme.firstIndex(of: "/") {
+                        let hostPart = String(urlString[...urlString.index(before: pathStart)])
+                        let pathQuery = String(urlString[pathStart...])
+                        var allowed = CharacterSet.urlPathAllowed
+                        allowed.insert(charactersIn: "?&=#%")
+                        if let encodedPath = pathQuery.addingPercentEncoding(withAllowedCharacters: allowed) {
+                            enc = hostPart + encodedPath
+                        }
+                    }
+                }
+                guard let u = URL(string: enc) else {
+                    AppLogger.log("Parser invalid URL: \(urlString.prefix(80))")
+                    throw ParserError.invalidURL
+                }
+                url = u
             }
-            url = u
         } else {
             url = URL(fileURLWithPath: urlString)
         }
