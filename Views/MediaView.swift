@@ -4,7 +4,9 @@ import WebKit
 struct MediaView: View {
     @Environment(PlayerViewModel.self) private var playerViewModel
     @AppStorage("lastMediaPlatform") private var platformName: String = MediaPlatform.iptv.rawValue
+    @AppStorage("platformOrder") private var platformOrderData: Data = Data()
     @State private var selectedPlatform: MediaPlatform = .iptv
+    @State private var platformOrder: [MediaPlatform] = MediaPlatform.draggableCases
     @State private var iptvChannels: [M3UChannel] = []
     @State private var selectedSource: String = M3UParser.builtInSources[0].name
     @State private var isLoading = false
@@ -14,13 +16,29 @@ struct MediaView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("平台", selection: $selectedPlatform) {
-                ForEach(MediaPlatform.allCases, id: \.self) { p in
-                    Label(p.name, systemImage: p.icon).tag(p)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(platformOrder, id: \.self) { p in
+                        Button {
+                            selectedPlatform = p
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: p.icon).font(.caption)
+                                Text(p.name).font(.caption)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(selectedPlatform == p ? Color.accentColor : Color.secondary.opacity(0.2))
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                        .onDrag { NSItemProvider(object: p.rawValue as NSString) }
+                        .onDrop(of: [.text], delegate: PlatformDropDelegate(
+                            item: p, items: $platformOrder, onReorder: saveOrder
+                        ))
+                    }
                 }
+                .padding(.horizontal, 12).padding(.vertical, 6)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 12).padding(.vertical, 8)
 
             Divider()
 
@@ -31,6 +49,7 @@ struct MediaView: View {
             }
         }
         .onAppear {
+            restoreOrder()
             if !platformName.isEmpty, let plat = MediaPlatform(rawValue: platformName) {
                 selectedPlatform = plat
             }
@@ -157,6 +176,25 @@ struct MediaView: View {
             return a < b
         }.map { ($0, g[$0] ?? []) }
     }
+
+    // MARK: - Order persistence
+
+    private func restoreOrder() {
+        if let saved = try? JSONDecoder().decode([String].self, from: platformOrderData),
+           !saved.isEmpty {
+            let restored = saved.compactMap { MediaPlatform(rawValue: $0) }
+            if restored.count == MediaPlatform.draggableCases.count {
+                platformOrder = restored
+            }
+        }
+    }
+
+    private func saveOrder() {
+        let order = platformOrder.map { $0.rawValue }
+        if let data = try? JSONEncoder().encode(order) {
+            platformOrderData = data
+        }
+    }
 }
 
 // MARK: - WebView ZStack (Douyin persists, others destroy on switch)
@@ -210,7 +248,7 @@ struct DouyinWebView: NSViewRepresentable {
     func updateNSView(_ nsView: WKWebView, context: Context) {
         // Pause media when hidden
         if !isVisible {
-            nsView.evaluateJavaScript("document.querySelectorAll('video,audio').forEach(function(e){e.pause()})", completionHandler: nil)
+
         }
     }
 
@@ -329,6 +367,7 @@ struct WebView: NSViewRepresentable {
 enum MediaPlatform: String, CaseIterable {
     case iptv, douyin, huya, douyu, bilibili, wb
 
+    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .huya, .douyu, .bilibili, .wb]
     var name: String {
         switch self {
         case .iptv: "直播"; case .douyin: "抖音"; case .huya: "虎牙"
@@ -350,5 +389,39 @@ enum MediaPlatform: String, CaseIterable {
         case .bilibili: URL(string: "https://www.bilibili.com")!
         case .wb: URL(string: "https://m.weibo.cn")!
         }
+    }
+}
+
+// MARK: - Drag & Drop Delegate
+
+struct PlatformDropDelegate: DropDelegate {
+    let item: MediaPlatform
+    @Binding var items: [MediaPlatform]
+    let onReorder: () -> Void
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let fromIdx = items.firstIndex(of: item),
+              let provider = info.itemProviders(for: [.text]).first else { return false }
+
+        provider.loadItem(forTypeIdentifier: "public.text", options: nil) { (data, _) in
+            guard let data = data as? Data,
+                  let raw = String(data: data, encoding: .utf8),
+                  let from = MediaPlatform(rawValue: raw),
+                  let toIdx = items.firstIndex(where: { $0 == from }) else { return }
+
+            DispatchQueue.main.async {
+                withAnimation {
+                    let moved = items.remove(at: toIdx)
+                    let insertIdx = toIdx > fromIdx ? fromIdx : fromIdx
+                    items.insert(moved, at: insertIdx)
+                    onReorder()
+                }
+            }
+        }
+        return true
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal {
+        DropProposal(operation: .move)
     }
 }
