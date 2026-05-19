@@ -30,7 +30,6 @@ final class DetailViewModel {
             let showName = detail.name
             let otherProviders = providers
                 .filter { $0.sourceKey != sourceKey && $0.isHealthy }
-                .prefix(5)
 
             await withTaskGroup(of: (String, [PlaySource])?.self) { group in
                 for otherProvider in otherProviders {
