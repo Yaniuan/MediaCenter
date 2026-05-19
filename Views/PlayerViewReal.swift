@@ -6,7 +6,6 @@ struct PlayerView: View {
     @Environment(PlayerViewModel.self) private var viewModel
     @Environment(FavoritesViewModel.self) private var favoritesViewModel
     @Environment(SourceManager.self) private var sourceManager
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var subtitleViewModel = SubtitleViewModel()
     @State private var player = AVPlayer()
     @State private var playerError: String?
@@ -70,7 +69,6 @@ struct PlayerView: View {
 
                         Button {
                             viewModel.stop()
-                            dismissWindow()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.title2)
@@ -104,10 +102,7 @@ struct PlayerView: View {
             }
         }
         .onAppear { setupPlayer() }
-        .onDisappear {
-            teardownPlayer()
-            viewModel.stop()
-        }
+        .onDisappear { teardownPlayer() }
         .onChange(of: viewModel.playUrl) { _, newURL in
             timeoutTask?.cancel()
             playerError = nil

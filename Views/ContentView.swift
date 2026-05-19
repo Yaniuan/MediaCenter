@@ -4,11 +4,12 @@ struct ContentView: View {
     @Environment(SourceManager.self) private var sourceManager
     @Environment(HomeViewModel.self) private var homeViewModel
     @Environment(PlayerViewModel.self) private var playerViewModel
-    @Environment(\.openWindow) private var openWindow
 
     @State private var selectedTab: SidebarTab = .home
 
     var body: some View {
+        @Bindable var player = playerViewModel
+
         NavigationSplitView {
             SidebarView(selectedTab: $selectedTab)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 250)
@@ -21,10 +22,10 @@ struct ContentView: View {
             }
         }
         .background(.ultraThinMaterial)
-        .onChange(of: playerViewModel.playUrl) { _, newURL in
-            if newURL != nil {
-                openWindow(id: "player")
-            }
+        .sheet(isPresented: $player.isPresentingPlayer) {
+            PlayerView()
+                .frame(minWidth: 800, minHeight: 500)
+                .preferredColorScheme(.dark)
         }
     }
 

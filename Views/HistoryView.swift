@@ -140,24 +140,24 @@ struct HistoryView: View {
                              sourceKey: preferredKey, remarks: nil)
         playerViewModel.pendingSeek = entry.currentTime
 
-        // Load all sources first, then start playback
+        // Load all sources first (try by ID, fallback to search by name), then start playback
         Task {
             var allSrcs: [PlaySource] = []
-            // Try preferred source first, then all healthy providers
-            var candidates = sourceManager.providers.filter { $0.sourceKey == preferredKey && $0.isHealthy }
-            for p in sourceManager.providers where p.isHealthy && !candidates.contains(where: { $0.sourceKey == p.sourceKey }) {
-                candidates.append(p)
-            }
-            for provider in candidates {
+            for provider in sourceManager.providers where provider.isHealthy {
                 guard allSrcs.isEmpty else { break }
-                do {
-                    let detail = try await provider.getDetail(id: entry.mediaId)
-                    if !detail.sources.isEmpty {
-                        allSrcs = detail.sources
-                        AppLogger.log("Preloaded \(allSrcs.count) sources for auto-switch from \(provider.sourceName)")
-                    }
-                } catch {
-                    AppLogger.log("Provider \(provider.sourceName) can't load detail: \(error)")
+                // Try by ID first
+                if let detail = try? await provider.getDetail(id: entry.mediaId), !detail.sources.isEmpty {
+                    allSrcs = detail.sources
+                    AppLogger.log("Preloaded \(allSrcs.count) sources from \(provider.sourceName) by ID")
+                    break
+                }
+                // Fallback: search by name
+                if let results = try? await provider.search(keyword: entry.name, page: 1),
+                   let match = results.first(where: { $0.name == entry.name }) ?? results.first,
+                   let detail = try? await provider.getDetail(id: match.id), !detail.sources.isEmpty {
+                    allSrcs = detail.sources
+                    AppLogger.log("Preloaded \(allSrcs.count) sources from \(provider.sourceName) by name")
+                    break
                 }
             }
             await MainActor.run {
