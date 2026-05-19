@@ -140,24 +140,38 @@ struct HistoryView: View {
                              sourceKey: preferredKey, remarks: nil)
         playerViewModel.pendingSeek = entry.currentTime
 
-        // Load all sources first (try by ID, fallback to search by name), then start playback
+        // Load sources from multiple providers for auto-switch support
         Task {
             var allSrcs: [PlaySource] = []
-            for provider in sourceManager.providers where provider.isHealthy {
-                guard allSrcs.isEmpty else { break }
+            var triedKeys = Set<String>()
+            // Skip the current source's key (it's the one we're about to try)
+            triedKeys.insert(preferredKey)
+
+            for provider in sourceManager.providers where provider.isHealthy && allSrcs.count < 10 {
                 // Try by ID first
                 if let detail = try? await provider.getDetail(id: entry.mediaId), !detail.sources.isEmpty {
-                    allSrcs = detail.sources
-                    AppLogger.log("Preloaded \(allSrcs.count) sources from \(provider.sourceName) by ID")
-                    break
+                    for src in detail.sources {
+                        let key = src.sourceKey ?? ""
+                        if !triedKeys.contains(key) {
+                            allSrcs.append(src)
+                            triedKeys.insert(key)
+                        }
+                    }
+                    AppLogger.log("Preloaded \(detail.sources.count) from \(provider.sourceName) (total: \(allSrcs.count))")
+                    continue
                 }
                 // Fallback: search by name
                 if let results = try? await provider.search(keyword: entry.name, page: 1),
                    let match = results.first(where: { $0.name == entry.name }) ?? results.first,
                    let detail = try? await provider.getDetail(id: match.id), !detail.sources.isEmpty {
-                    allSrcs = detail.sources
-                    AppLogger.log("Preloaded \(allSrcs.count) sources from \(provider.sourceName) by name")
-                    break
+                    for src in detail.sources {
+                        let key = src.sourceKey ?? ""
+                        if !triedKeys.contains(key) {
+                            allSrcs.append(src)
+                            triedKeys.insert(key)
+                        }
+                    }
+                    AppLogger.log("Preloaded \(detail.sources.count) from \(provider.sourceName) by name (total: \(allSrcs.count))")
                 }
             }
             await MainActor.run {
