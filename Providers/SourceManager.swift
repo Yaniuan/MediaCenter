@@ -111,6 +111,7 @@ final class SourceManager {
         // === 欧歌 多仓/备用 ===
         "http://tv.nxog.top",
         "http://tv.nxog.top/api.php?mz=xb&id=1&b=欧歌",
+        "http://m.nxog.top/nxog/ou1.php?url=http://tv.nxog.top&b=欧歌",
         "http://vip.nxog.top/",
         "http://tv.nxog.top/api.php?mz=xb&id=1&b=白嫖小蚂蚁",
         // === 毒盒 多线路 ===
@@ -124,6 +125,7 @@ final class SourceManager {
         // === 小盒子 ===
         "http://xhztv.top/tvbox.txt",
         "http://xhztv.top/DC.txt",
+        "http://xhztv.top/dc",
         // === 摸鱼多线路 ===
         "http://小鱼干.摸鱼儿.top",
         // === 西夏影视 ===

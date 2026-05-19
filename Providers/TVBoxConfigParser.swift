@@ -6,7 +6,16 @@ actor TVBoxConfigParser {
     func parseConfig(from urlString: String) async throws -> TVBoxConfig {
         let url: URL
         if urlString.hasPrefix("http") {
-            guard let u = URL(string: urlString) else { throw ParserError.invalidURL }
+            // Percent-encode non-ASCII characters (Chinese domain names, query params)
+            // Keep standard URL characters intact, encode only the rest
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.insert(charactersIn: ":/?&=.#%")
+            let encoded = urlString.addingPercentEncoding(withAllowedCharacters: allowed)
+                ?? urlString
+            guard let u = URL(string: encoded) else {
+                AppLogger.log("Parser invalid URL: \(urlString.prefix(80))")
+                throw ParserError.invalidURL
+            }
             url = u
         } else {
             url = URL(fileURLWithPath: urlString)

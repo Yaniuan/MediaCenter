@@ -141,9 +141,9 @@ struct PlayerView: View {
     private func encodeURL(_ raw: String) -> URL? {
         // Try raw URL first (Swift handles non-ASCII on macOS 14+)
         if let url = URL(string: raw) { return url }
-        // Fallback: encode with permissive set that keeps # intact
+        // Fallback: encode non-ASCII chars while keeping URL structure intact
         var allowed = CharacterSet.urlQueryAllowed
-        allowed.insert(charactersIn: "#")
+        allowed.insert(charactersIn: ":/?&=.#%")
         guard let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
         return URL(string: encoded)
     }
