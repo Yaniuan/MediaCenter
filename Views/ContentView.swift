@@ -48,6 +48,7 @@ struct ContentView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThinMaterial)
         .onChange(of: selectedTab) { _, _ in
             detailStack.removeAll()

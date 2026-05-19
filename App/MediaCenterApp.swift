@@ -1,24 +1,6 @@
 import SwiftUI
 import AppKit
 
-/// Delegate that prevents the window from auto-resizing when SwiftUI content changes
-final class FixedSizeWindowDelegate: NSObject, NSWindowDelegate {
-    var targetSize = NSSize(width: 1200, height: 820)
-    var minSize = NSSize(width: 900, height: 600)
-    var hasSetInitial = false
-
-    func windowDidResize(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow else { return }
-        // Only prevent auto-resize, allow user-initiated resizing (which sets a flag)
-        let current = window.frame.size
-        if !hasSetInitial {
-            window.setContentSize(targetSize)
-            window.minSize = minSize
-            hasSetInitial = true
-        }
-    }
-}
-
 @main
 struct MediaCenterApp: App {
     @State private var sourceManager = SourceManager()
@@ -27,7 +9,6 @@ struct MediaCenterApp: App {
     @State private var playerViewModel = PlayerViewModel()
     @State private var favoritesViewModel = FavoritesViewModel()
     @State private var detailViewModel = DetailViewModel()
-    private let windowDelegate = FixedSizeWindowDelegate()
 
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
@@ -43,14 +24,10 @@ struct MediaCenterApp: App {
                 .environment(playerViewModel)
                 .environment(favoritesViewModel)
                 .environment(detailViewModel)
+                .fixedWindowSize()
                 .onAppear {
                     DispatchQueue.main.async {
                         NSApp.activate(ignoringOtherApps: true)
-                        if let window = NSApp.windows.first(where: { $0.contentView != nil }) {
-                            window.delegate = windowDelegate
-                            window.setContentSize(NSSize(width: 1200, height: 820))
-                            window.minSize = NSSize(width: 900, height: 600)
-                        }
                     }
                 }
         }
@@ -62,5 +39,38 @@ struct MediaCenterApp: App {
             SettingsView()
                 .preferredColorScheme(.dark)
         }
+    }
+}
+
+/// View modifier that locks the window size after initial layout
+struct FixedWindowSizeModifier: ViewModifier {
+    @State private var didLock = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                GeometryReader { _ in
+                    Color.clear
+                        .onAppear {
+                            guard !didLock else { return }
+                            didLock = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                guard let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
+                                let target = NSSize(width: 1200, height: 820)
+                                let min = NSSize(width: 900, height: 600)
+                                window.minSize = min
+                                if window.frame.size.width < min.width || window.frame.size.height < min.height {
+                                    window.setContentSize(target)
+                                }
+                            }
+                        }
+                }
+            )
+    }
+}
+
+extension View {
+    func fixedWindowSize() -> some View {
+        modifier(FixedWindowSizeModifier())
     }
 }
