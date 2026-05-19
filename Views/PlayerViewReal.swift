@@ -457,27 +457,65 @@ struct PlayerView: View {
     }
 
     private func playEpisode(_ episode: Episode) {
-        guard let source = viewModel.allSources.first(where: { src in
+        // Find all sources that have this episode, ordered by preference
+        let matchingSources = viewModel.allSources.filter { src in
             src.episodes.contains(where: { $0.name == episode.name })
-        }) else { return }
+        }
+        guard !matchingSources.isEmpty else { return }
 
         Task {
-            // Try to get play URL from the source's provider
-            let key = source.sourceKey ?? ""
-            var url = episode.url
-            if let provider = sourceManager.providers.find(by: key) {
-                if let resolved = try? await provider.getPlayUrl(episode: episode) {
-                    url = resolved
+            // Try each source until one resolves a playable URL
+            for src in matchingSources {
+                let key = src.sourceKey ?? ""
+                var url = episode.url
+                if let provider = sourceManager.providers.find(by: key) {
+                    if let resolved = try? await provider.getPlayUrl(episode: episode) {
+                        url = resolved
+                    }
+                }
+                // Quick HEAD check to see if this URL might work
+                let status = await headCheck(urlString: url)
+                AppLogger.log("playEpisode: [\(src.name.prefix(20))] \(episode.name) HEAD=\(status)")
+                if status == 200 || status == 0 {
+                    // status 0 means HEAD failed but GET might work (some servers reject HEAD)
+                    await MainActor.run {
+                        viewModel.currentEpisode = episode
+                        viewModel.currentEpisodeName = episode.name
+                        viewModel.currentSource = src
+                        viewModel.triedSourceKeys = []
+                        viewModel.failedDomains = []
+                        viewModel.playUrl = url
+                        AppLogger.log("Switched to episode: \(episode.name) via \(src.name.prefix(20))")
+                    }
+                    return
                 }
             }
-
-            await MainActor.run {
-                viewModel.currentEpisode = episode
-                viewModel.currentEpisodeName = episode.name
-                viewModel.currentSource = source
-                viewModel.playUrl = url
-                AppLogger.log("Switched to episode: \(episode.name)")
+            // All sources failed HEAD check, try first source anyway (may work)
+            if let firstSrc = matchingSources.first {
+                await MainActor.run {
+                    viewModel.currentEpisode = episode
+                    viewModel.currentEpisodeName = episode.name
+                    viewModel.currentSource = firstSrc
+                    viewModel.triedSourceKeys = []
+                    viewModel.failedDomains = []
+                    viewModel.playUrl = episode.url
+                    AppLogger.log("Switch episode (fallback): \(episode.name)")
+                }
             }
+        }
+    }
+
+    private func headCheck(urlString: String) async -> Int {
+        guard let u = encodeURL(urlString) else { return 0 }
+        var request = URLRequest(url: u)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 3
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode ?? 0
+        } catch {
+            return 0
         }
     }
 
