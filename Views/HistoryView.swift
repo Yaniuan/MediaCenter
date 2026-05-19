@@ -3,6 +3,7 @@ import SwiftUI
 struct HistoryView: View {
     @Environment(FavoritesViewModel.self) private var viewModel
     @Environment(PlayerViewModel.self) private var playerViewModel
+    @Environment(SourceManager.self) private var sourceManager
 
     var body: some View {
         Group {
@@ -138,7 +139,24 @@ struct HistoryView: View {
                              year: nil, area: nil, type: nil,
                              sourceKey: preferredKey, remarks: nil)
         playerViewModel.pendingSeek = entry.currentTime
+
+        // Start playback immediately, then load all sources in background for fallback
         playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl)
+
+        // Load detail from preferred source to get all sources for auto-switch
+        Task {
+            if let provider = sourceManager.providers.find(by: preferredKey) {
+                do {
+                    let detail = try await provider.getDetail(id: entry.mediaId)
+                    await MainActor.run {
+                        playerViewModel.allSources = detail.sources
+                        AppLogger.log("Loaded \(detail.sources.count) sources for auto-switch fallback")
+                    }
+                } catch {
+                    AppLogger.log("Failed to load all sources for \(entry.name): \(error)")
+                }
+            }
+        }
     }
 
     private func formatTime(_ seconds: Double) -> String {

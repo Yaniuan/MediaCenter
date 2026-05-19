@@ -159,8 +159,9 @@ struct DetailView: View {
             let preferredKey = favoritesViewModel.getPreferredSource(mediaId: item.id) ?? historyEntry.sourceKey
             let episode = Episode(name: historyEntry.episodeName, url: historyEntry.episodeUrl)
             let source = PlaySource(name: "", sourceKey: preferredKey, episodes: [episode])
+            let allSrcs = detailViewModel.detail?.sources ?? []
             playerViewModel.pendingSeek = progress.currentTime
-            playerViewModel.play(item: item, source: source, episode: episode, url: historyEntry.episodeUrl)
+            playerViewModel.play(item: item, source: source, episode: episode, url: historyEntry.episodeUrl, allSources: allSrcs)
         } else {
             // Fallback: try any source's first episode
             guard let firstSource = detailViewModel.detail?.sources.first,
@@ -173,9 +174,10 @@ struct DetailView: View {
                 } else {
                     url = firstEpisode.url
                 }
+                let allSrcs = detailViewModel.detail?.sources ?? []
                 await MainActor.run {
                     playerViewModel.pendingSeek = progress.currentTime
-                    playerViewModel.play(item: item, source: firstSource, episode: firstEpisode, url: url)
+                    playerViewModel.play(item: item, source: firstSource, episode: firstEpisode, url: url, allSources: allSrcs)
                 }
             }
         }

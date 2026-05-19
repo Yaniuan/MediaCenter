@@ -17,26 +17,102 @@ final class SourceManager {
 
     /// Working TVBox multi-repo config URLs - loaded in parallel and merged
     private let defaultSourceURLs = [
-        // liucn main box (228 sites, ~14 direct API providers)
+        // === 刘备 main box (228 sites, ~14 direct API providers) ===
         "https://raw.liucn.cc/box/m.json",
-        // dxawi collection
+        // === dxawi collection ===
         "https://dxawi.github.io/0/0.json",
-        // yw88075 collection (large, has JSON quirks handled by sanitizer)
+        // === yw88075 collection ===
         "https://raw.githubusercontent.com/yw88075/tvbox/main/dr/js.json",
-        // FongMi CatVodSpider
+        // === FongMi CatVodSpider ===
         "https://raw.githubusercontent.com/FongMi/CatVodSpider/main/json/config.json",
+        // === 道长 ===
         "https://gitlab.com/duomv/dzhipy/-/raw/main/index.json",
+        // === 炫猪 ===
         "https://jihulab.com/xuanzhuapp/xzys/-/raw/main/xzvip.json",
+        // === 潇洒空间 / D佬魔改 ===
         "https://download.kstore.space/download/2883/nzk/nzk0722.json",
+        // === PG线路 ===
         "https://git.acwing.com/iduoduo/orange/-/raw/main/jsm.json",
+        // === HG线路 ===
+        "https://api.hgyx.vip/hgyx.json",
+        // === 盐枭 ===
+        "https://9xi4o.tk/tvbox.json",
+        // === 小林 ===
+        "https://ghproxy.net/https://raw.githubusercontent.com/xiaolinshao/linshao/main/1.json",
+        // === 柠檬 ===
+        "https://mirror.ghproxy.com/https://raw.githubusercontent.com/supermeguo/BoxRes/main/Myuse/cat.json",
+        // === 缝纫机 ===
+        "https://mirror.ghproxy.com/https://raw.githubusercontent.com/kunkka1986/my.img/main/frjbox.json",
+
+        // === 饭太硬 ===
+        "http://www.饭太硬.com/tv",
+        "http://fty.888484.xyz/tv",
+        "http://fty.xxooo.cf/tv",
+        // === 肥猫 ===
+        "http://肥猫.com/",
+        // === 摸鱼4K ===
+        "http://我不是.摸鱼儿.top",
+        // === 毒盒 ===
+        "https://毒盒.com/tv",
+        "https://tv.youdu.fan:666/毒盒影视/",
+        // === OK线路 ===
+        "http://ok321.top/ok",
+        // === 聚玩盒子 ===
+        "http://xhztv.top/xhz",
+        "http://xhztv.top/4k.json",
+        // === 盒子迷 ===
+        "https://盒子迷.top/禁止贩卖",
+        // === 云星日记 ===
+        "http://itvbox.cc/云星日记",
+        // === 欧歌 ===
+        "http://tv.nxog.top/m/",
+        // === 爱尚（春盈天下） ===
+        "https://gitlink.org.cn/api/hailin/aishangtv5/raw/tvbox/aishang.json?ref=master",
+        // === 宝盒没宝 ===
+        "https://gh.con.sh/https://raw.githubusercontent.com/guot55/yg/main/ygbox.json",
+        // === 王小二放牛娃 ===
+        "http://tvbox.王二小放牛娃.top",
+        "http://tvbox.王二小放牛娃.xyz",
+        // === 喵影视 ===
+        "http://meowtv.top/tv",
+        // === 巧记 ===
+        "http://cdn.qiaoji8.com/tvbox.json",
+        "http://pandown.pro/tvbox/tvbox.json",
+        // === 香雅情 ===
+        "https://github.moeyy.xyz/https://raw.githubusercontent.com/xyq254245/xyqonlinerule/main/XYQTVBox.json",
+        // === 南风 ===
+        "https://github.moeyy.xyz/https://raw.githubusercontent.com/yoursmile66/TVBox/main/XC.json",
+        // === 环宇轩 ===
+        "https://gitee.com/hyxuan_admin/xnf/raw/master/xnfx.json",
+        // === 龙伊 ===
+        "https://龙伊.top",
+        // === 无界 ===
+        "https://www.无界.top/无界线路禁止贩卖",
+        // === 骚零（Ray） ===
+        "https://100km.top/0",
+        // === 天天开心 ===
+        "http://ttkx.live:55/天天开心",
+        // === 电视盒子集 ===
+        "https://chuanshuo.77blog.cn/dc.json",
+        // === 挺好分享 ===
+        "http://ztha.top/TVBox/thdjk.json",
+        // === 六王爷 ===
+        "http://www.0746lhl.top/box/lwytv.json",
+        // === 雷蒙影视 ===
+        "https://gh.con.sh/https://raw.githubusercontent.com/n3rddd/N3RD/master/JN/%E9%9B%B7%E8%92%99%E5%BD%B1%E8%A7%86.bmp",
+        // === 码点小干货 ===
+        "http://120.79.4.185/dc.json",
+        // === 夜猫子 ===
+        "https://jihulab.com/ymz1231/xymz/-/raw/main/ymz",
+        // === 小马影视 ===
+        "https://szyyds.cn/tv/x.json",
+        // === 一十线路 ===
+        "http://jin.锦哥哥.love",
+        // === qq json ===
+        "https://ghproxy.net/https://raw.githubusercontent.com/yyfxz/qqtv/main/qq.json",
+        // === 其他 ===
         "https://youdu.fan/DC.txt",
         "https://qixing.myhkw.com/DC.txt",
-        "https://api.hgyx.vip/hgyx.json",
-        "https://9xi4o.tk/tvbox.json",
-        "https://ghproxy.net/https://raw.githubusercontent.com/yyfxz/qqtv/main/qq.json",
-        "https://ghproxy.net/https://raw.githubusercontent.com/xiaolinshao/linshao/main/1.json",
-        "https://mirror.ghproxy.com/https://raw.githubusercontent.com/supermeguo/BoxRes/main/Myuse/cat.json",
-        "https://mirror.ghproxy.com/https://raw.githubusercontent.com/kunkka1986/my.img/main/frjbox.json",
     ]
 
     init() {
