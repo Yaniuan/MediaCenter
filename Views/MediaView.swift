@@ -283,6 +283,75 @@ struct WebView: NSViewRepresentable {
     }
 }
 
+
+// MARK: - Persistent WebView (pauses media when hidden)
+
+struct PersistentWebView: View {
+    let url: URL
+    let isActive: Bool
+
+    var body: some View {
+        WebViewRepresentable(url: url, isActive: isActive)
+            .opacity(isActive ? 1 : 0)
+            .allowsHitTesting(isActive)
+            .disabled(!isActive)
+    }
+}
+
+struct WebViewRepresentable: NSViewRepresentable {
+    let url: URL
+    let isActive: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsAirPlayForMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let prefs = WKWebpagePreferences()
+        prefs.allowsContentJavaScript = true
+        config.defaultWebpagePreferences = prefs
+
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        if nsView.url != url { nsView.load(URLRequest(url: url)) }
+        // Pause media when hidden
+        if !isActive {
+            nsView.evaluateJavaScript("document.querySelectorAll('video,audio').forEach(e=>e.pause())", completionHandler: nil)
+        }
+    }
+
+    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let navURL = navigationAction.request.url else { decisionHandler(.cancel); return }
+            let scheme = navURL.scheme?.lowercased() ?? ""
+            if scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" {
+                if navigationAction.navigationType == .linkActivated {
+                    decisionHandler(.cancel)
+                    webView.load(URLRequest(url: navURL))
+                    return
+                }
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+        }
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let navURL = navigationAction.request.url { webView.load(URLRequest(url: navURL)) }
+            return nil
+        }
+    }
+}
+
 // MARK: - Persistent WebView ZStack (keeps state across tab switches)
 
 struct WebViewZStack: View {
@@ -291,10 +360,7 @@ struct WebViewZStack: View {
     var body: some View {
         ZStack {
             ForEach(MediaPlatform.webPlatforms, id: \.rawValue) { platform in
-                WebView(url: platform.url)
-                    .opacity(selected == platform ? 1 : 0)
-                    .allowsHitTesting(selected == platform)
-                    .disabled(selected != platform)
+                PersistentWebView(url: platform.url, isActive: selected == platform)
             }
         }
     }
