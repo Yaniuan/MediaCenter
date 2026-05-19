@@ -143,8 +143,11 @@ struct HistoryView: View {
         // Load all sources first, then start playback
         Task {
             var allSrcs: [PlaySource] = []
-            let providers = sourceManager.providers.filter { $0.sourceKey == preferredKey && $0.isHealthy }
-            let candidates = providers.isEmpty ? sourceManager.providers.filter(\.isHealthy) : providers
+            // Try preferred source first, then all healthy providers
+            var candidates = sourceManager.providers.filter { $0.sourceKey == preferredKey && $0.isHealthy }
+            for p in sourceManager.providers where p.isHealthy && !candidates.contains(where: { $0.sourceKey == p.sourceKey }) {
+                candidates.append(p)
+            }
             for provider in candidates {
                 guard allSrcs.isEmpty else { break }
                 do {
