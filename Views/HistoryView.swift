@@ -141,42 +141,36 @@ struct HistoryView: View {
                              sourceKey: preferredKey, remarks: nil)
         playerViewModel.pendingSeek = entry.currentTime
 
-        // Load sources from multiple providers for auto-switch support
+        // Play immediately with stored URL, load backup sources in background
+        playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl)
+
         Task {
             var allSrcs: [PlaySource] = []
             var triedKeys = Set<String>()
-            // Skip the current source's key (it's the one we're about to try)
             triedKeys.insert(preferredKey)
 
             for provider in sourceManager.providers where provider.isHealthy && allSrcs.count < 10 {
-                // Try by ID first
                 if let detail = try? await provider.getDetail(id: entry.mediaId), !detail.sources.isEmpty {
                     for src in detail.sources {
                         let key = src.sourceKey ?? ""
-                        if !triedKeys.contains(key) {
-                            allSrcs.append(src)
-                            triedKeys.insert(key)
-                        }
+                        if !triedKeys.contains(key) { allSrcs.append(src); triedKeys.insert(key) }
                     }
-                    AppLogger.log("Preloaded \(detail.sources.count) from \(provider.sourceName) (total: \(allSrcs.count))")
                     continue
                 }
-                // Fallback: search by name
                 if let results = try? await provider.search(keyword: entry.name, page: 1),
                    let match = results.first(where: { $0.name == entry.name }) ?? results.first,
                    let detail = try? await provider.getDetail(id: match.id), !detail.sources.isEmpty {
                     for src in detail.sources {
                         let key = src.sourceKey ?? ""
-                        if !triedKeys.contains(key) {
-                            allSrcs.append(src)
-                            triedKeys.insert(key)
-                        }
+                        if !triedKeys.contains(key) { allSrcs.append(src); triedKeys.insert(key) }
                     }
-                    AppLogger.log("Preloaded \(detail.sources.count) from \(provider.sourceName) by name (total: \(allSrcs.count))")
                 }
             }
             await MainActor.run {
-                playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl, allSources: allSrcs)
+                if !allSrcs.isEmpty {
+                    playerViewModel.allSources = allSrcs
+                    AppLogger.log("Background loaded \(allSrcs.count) backup sources")
+                }
             }
         }
     }
