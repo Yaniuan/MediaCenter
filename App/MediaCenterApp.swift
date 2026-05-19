@@ -9,6 +9,7 @@ struct MediaCenterApp: App {
     @State private var playerViewModel = PlayerViewModel()
     @State private var favoritesViewModel = FavoritesViewModel()
     @State private var detailViewModel = DetailViewModel()
+    @State private var messagesViewModel = MessagesViewModel()
 
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
@@ -23,6 +24,7 @@ struct MediaCenterApp: App {
                 .environment(playerViewModel)
                 .environment(favoritesViewModel)
                 .environment(detailViewModel)
+                .environment(messagesViewModel)
                 .onAppear {
                     DispatchQueue.main.async {
                         NSApp.activate(ignoringOtherApps: true)

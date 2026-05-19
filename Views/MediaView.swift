@@ -16,28 +16,37 @@ struct MediaView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(platformOrder, id: \.self) { p in
-                        Button {
-                            selectedPlatform = p
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: p.icon).font(.caption)
-                                Text(p.name).font(.caption)
-                            }
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(selectedPlatform == p ? Color.accentColor : Color.secondary.opacity(0.2))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                        ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(platformOrder.enumerated()), id: \.element) { idx, p in
+                            Text(p.name)
+                                .font(.caption)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(selectedPlatform == p ? Color.accentColor : Color.secondary.opacity(0.2))
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .contentShape(Rectangle())
+                                .onTapGesture { selectedPlatform = p }
+                                .contextMenu {
+                                    if idx > 0 {
+                                        Button { withAnimation { platformOrder.swapAt(idx, idx-1); saveOrder() } } label: {
+                                            Label("左移", systemImage: "arrow.left")
+                                        }
+                                    }
+                                    if idx < platformOrder.count - 1 {
+                                        Button { withAnimation { platformOrder.swapAt(idx, idx+1); saveOrder() } } label: {
+                                            Label("右移", systemImage: "arrow.right")
+                                        }
+                                    }
+                                    Divider()
+                                    Button { withAnimation { platformOrder = MediaPlatform.draggableCases; saveOrder() } } label: {
+                                        Label("恢复默认顺序", systemImage: "arrow.counterclockwise")
+                                    }
+                                }
                         }
-                        .buttonStyle(.plain)
-                        .onDrag { NSItemProvider(object: p.rawValue as NSString) }
-                        .onDrop(of: [.text], delegate: PlatformDropDelegate(
-                            item: p, items: $platformOrder, onReorder: saveOrder
-                        ))
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 6)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 6)
             }
 
             Divider()
@@ -197,26 +206,77 @@ struct MediaView: View {
     }
 }
 
-// MARK: - WebView ZStack (Douyin persists, others destroy on switch)
+// MARK: - WebView ZStack (persistent: Douyin/GitHub/Zhihu, others destroyed)
 
 struct WebViewZStack: View {
     let selected: MediaPlatform
-    @State private var douyinView: WKWebView?
 
-    private let douyinURL = URL(string: "https://www.douyin.com")!
+    private static let persistentPlatforms: Set<MediaPlatform> = [.douyin, .github, .zhihu, .bilibili]
+    private static let persistentURLs: [MediaPlatform: URL] = [
+        .douyin: URL(string: "https://www.douyin.com")!,
+        .github: URL(string: "https://github.com")!,
+        .zhihu: URL(string: "https://www.zhihu.com")!,
+        .bilibili: URL(string: "https://www.bilibili.com")!
+    ]
 
     var body: some View {
         ZStack {
-            // Douyin: always alive, hidden when not selected
-            DouyinWebView(url: douyinURL, isVisible: selected == .douyin)
-                .opacity(selected == .douyin ? 1 : 0)
-                .allowsHitTesting(selected == .douyin)
+            // Persistent platforms: always alive, hidden when not selected
+            ForEach(Array(Self.persistentPlatforms), id: \.self) { p in
+                PersistentPlatformView(url: Self.persistentURLs[p]!, isVisible: selected == p)
+                    .opacity(selected == p ? 1 : 0)
+                    .allowsHitTesting(selected == p)
+            }
 
-            // Other platforms: destroyed on switch
-            if selected != .douyin && selected != .iptv {
+            // Destroy-on-switch platforms
+            if !Self.persistentPlatforms.contains(selected) && selected != .iptv {
                 PlatformWebView(url: selected.url)
                     .id(selected.rawValue)
             }
+        }
+    }
+}
+
+// MARK: - Persistent Platform WebView (keeps state)
+
+struct PersistentPlatformView: NSViewRepresentable {
+    let url: URL
+    let isVisible: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsAirPlayForMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let prefs = WKWebpagePreferences()
+        prefs.allowsContentJavaScript = true
+        config.defaultWebpagePreferences = prefs
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+
+    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let navURL = navigationAction.request.url else { decisionHandler(.cancel); return }
+            if ["http","https","about","data"].contains(navURL.scheme?.lowercased() ?? "") {
+                if navigationAction.navigationType == .linkActivated {
+                    decisionHandler(.cancel); webView.load(URLRequest(url: navURL)); return
+                }
+                decisionHandler(.allow); return
+            }
+            decisionHandler(.cancel)
+        }
+        func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
+                     for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
+            if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
         }
     }
 }
@@ -240,7 +300,7 @@ struct DouyinWebView: NSViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
-        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         view.load(URLRequest(url: url))
         return view
     }
@@ -289,7 +349,7 @@ struct PlatformWebView: NSViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
-        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         view.load(URLRequest(url: url))
         return view
     }
@@ -334,7 +394,7 @@ struct WebView: NSViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
-        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         view.load(URLRequest(url: url))
         return view
     }
@@ -365,19 +425,21 @@ struct WebView: NSViewRepresentable {
 // MARK: - Platforms
 
 enum MediaPlatform: String, CaseIterable {
-    case iptv, douyin, huya, douyu, bilibili, wb
+    case iptv, douyin, huya, douyu, bilibili, wb, github, zhihu
 
-    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .huya, .douyu, .bilibili, .wb]
+    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .huya, .douyu, .bilibili, .wb, .github, .zhihu]
     var name: String {
         switch self {
         case .iptv: "直播"; case .douyin: "抖音"; case .huya: "虎牙"
         case .douyu: "斗鱼"; case .bilibili: "B站"; case .wb: "微博"
+        case .github: "GitHub"; case .zhihu: "知乎"
         }
     }
     var icon: String {
         switch self {
         case .iptv: "tv"; case .douyin: "music.note"; case .huya: "gamecontroller"
         case .douyu: "fish"; case .bilibili: "play.rectangle"; case .wb: "bubble.right"
+        case .github: "chevron.left.forwardslash.chevron.right"; case .zhihu: "text.rectangle.page"
         }
     }
     var url: URL {
@@ -388,8 +450,10 @@ enum MediaPlatform: String, CaseIterable {
         case .douyu: URL(string: "https://www.douyu.com")!
         case .bilibili: URL(string: "https://www.bilibili.com")!
         case .wb: URL(string: "https://m.weibo.cn")!
-        }
+        case .github: URL(string: "https://github.com")!
+        case .zhihu: URL(string: "https://www.zhihu.com")!
     }
+}
 }
 
 // MARK: - Drag & Drop Delegate

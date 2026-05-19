@@ -6,6 +6,8 @@ struct ContentView: View {
     @Environment(PlayerViewModel.self) private var playerViewModel
 
     @AppStorage("lastSidebarTab") private var storedTab: String = ""
+    @Environment(MessagesViewModel.self) private var messagesViewModel
+    @State private var showMessages = false
     @State private var selectedTab: SidebarTab = .home
     @State private var detailStack: [MediaItem] = []
 
@@ -49,6 +51,26 @@ struct ContentView: View {
                             Text(selectedTab.rawValue)
                                 .font(.title3).fontWeight(.semibold)
                             Spacer()
+                            if selectedTab == .home {
+                                Button {
+                                    showMessages = true
+                                } label: {
+                                    Image(systemName: "bell.fill")
+                                        .font(.title3)
+                                }
+                                .buttonStyle(.plain)
+                                .overlay(alignment: .topTrailing) {
+                                    if messagesViewModel.unreadCount > 0 {
+                                        Text("\(messagesViewModel.unreadCount)")
+                                            .font(.caption2).fontWeight(.bold)
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 4).padding(.vertical, 1)
+                                            .background(.red)
+                                            .clipShape(Capsule())
+                                            .offset(x: 8, y: -4)
+                                    }
+                                }
+                            }
                         }
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.regularMaterial)
@@ -59,6 +81,9 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showMessages) {
+            MessagesSheetView()
+        }
         .onAppear { restoreTab() }
         .onChange(of: selectedTab) { _, _ in
             detailStack.removeAll()
