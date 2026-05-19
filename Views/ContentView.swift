@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(PlayerViewModel.self) private var playerViewModel
 
     @State private var selectedTab: SidebarTab = .home
+    @State private var detailStack: [MediaItem] = []
 
     var body: some View {
         NavigationSplitView {
@@ -16,22 +17,47 @@ struct ContentView: View {
                 if playerViewModel.isPresentingPlayer {
                     PlayerView()
                         .preferredColorScheme(.dark)
-                } else {
-                    NavigationStack {
-                        detailView
-                            .navigationDestination(for: MediaItem.self) { item in
-                                DetailView(item: item)
+                } else if let item = detailStack.last {
+                    // Detail page without NavigationStack to avoid window resize
+                    VStack(spacing: 0) {
+                        // Custom back button bar
+                        HStack {
+                            Button {
+                                detailStack.removeLast()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "chevron.left")
+                                    Text("返回")
+                                }
                             }
+                            .buttonStyle(.plain)
+                            Spacer()
+                            Text(item.name)
+                                .font(.headline)
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial)
+                        Divider()
+                        DetailView(item: item)
                     }
+                } else {
+                    detailView
                 }
             }
         }
         .background(.ultraThinMaterial)
-        .onChange(of: playerViewModel.isPresentingPlayer) { _, presenting in
-            if presenting {
-                selectedTab = .home
-            }
+        .onChange(of: selectedTab) { _, _ in
+            detailStack.removeAll()
         }
+        .onChange(of: playerViewModel.isPresentingPlayer) { _, presenting in
+            if presenting { selectedTab = .home }
+        }
+        .environment(\.navigateToDetail, NavigateToDetailAction { item in
+            detailStack.append(item)
+        })
     }
 
     @ViewBuilder
@@ -50,6 +76,24 @@ struct ContentView: View {
         case .settings:
             SettingsView()
         }
+    }
+}
+
+// MARK: - Custom navigation action via Environment
+
+struct NavigateToDetailAction {
+    let action: (MediaItem) -> Void
+    func callAsFunction(_ item: MediaItem) { action(item) }
+}
+
+struct NavigateToDetailKey: EnvironmentKey {
+    static let defaultValue = NavigateToDetailAction { _ in }
+}
+
+extension EnvironmentValues {
+    var navigateToDetail: NavigateToDetailAction {
+        get { self[NavigateToDetailKey.self] }
+        set { self[NavigateToDetailKey.self] = newValue }
     }
 }
 

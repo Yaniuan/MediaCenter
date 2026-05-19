@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HistoryView: View {
     @Environment(FavoritesViewModel.self) private var viewModel
+    @Environment(\.navigateToDetail) private var navigateToDetail
     @Environment(PlayerViewModel.self) private var playerViewModel
     @Environment(SourceManager.self) private var sourceManager
 
@@ -20,7 +21,7 @@ struct HistoryView: View {
                                              year: nil, area: nil, type: nil,
                                              sourceKey: entry.sourceKey, remarks: nil)
                         VStack(spacing: 0) {
-                            NavigationLink(value: item) {
+                            Button { navigateToDetail(item) } label: {
                                 historyRow(entry: entry)
                             }
                             .buttonStyle(.plain)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(SourceManager.self) private var sourceManager
+    @Environment(\.navigateToDetail) private var navigateToDetail
     @Environment(HomeViewModel.self) private var viewModel
     @Environment(SearchViewModel.self) private var searchViewModel
     @Environment(FavoritesViewModel.self) private var favoritesVM
@@ -111,7 +112,7 @@ struct HomeView: View {
                         spacing: 16
                     ) {
                         ForEach(searchViewModel.results) { item in
-                            NavigationLink(value: item) {
+                            Button { navigateToDetail(item) } label: {
                                 MediaCardView(item: item)
                             }
                             .buttonStyle(.plain)
@@ -203,7 +204,7 @@ struct HomeView: View {
                 spacing: 16
             ) {
                 ForEach(category.items) { item in
-                    NavigationLink(value: item) {
+                    Button { navigateToDetail(item) } label: {
                         MediaCardView(item: item)
                     }
                     .buttonStyle(.plain)
@@ -230,7 +231,7 @@ struct HomeView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 12) {
                                 ForEach(category.items.prefix(20)) { item in
-                                    NavigationLink(value: item) {
+                                    Button { navigateToDetail(item) } label: {
                                         MediaCardView(item: item)
                                     }
                                     .buttonStyle(.plain)

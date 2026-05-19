@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FavoritesView: View {
     @Environment(FavoritesViewModel.self) private var viewModel
+    @Environment(\.navigateToDetail) private var navigateToDetail
 
     var body: some View {
         Group {
@@ -17,7 +18,7 @@ struct FavoritesView: View {
                         let item = MediaItem(id: favorite.mediaId, name: favorite.name, cover: favorite.cover,
                                              year: nil, area: nil, type: favorite.type,
                                              sourceKey: favorite.sourceKey, remarks: nil)
-                        NavigationLink(value: item) {
+                        Button { navigateToDetail(item) } label: {
                             HStack {
                                 AsyncImage(url: URL(string: favorite.cover)) { phase in
                                     if let image = phase.image {

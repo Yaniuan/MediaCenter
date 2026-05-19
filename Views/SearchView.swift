@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SearchView: View {
     @Environment(SourceManager.self) private var sourceManager
+    @Environment(\.navigateToDetail) private var navigateToDetail
     @Environment(SearchViewModel.self) private var viewModel
     @State private var searchText = ""
     @FocusState private var isFocused: Bool
@@ -65,7 +66,7 @@ struct SearchView: View {
                             spacing: 16
                         ) {
                             ForEach(viewModel.results) { item in
-                                NavigationLink(value: item) {
+                                Button { navigateToDetail(item) } label: {
                                     MediaCardView(item: item)
                                 }
                                 .buttonStyle(.plain)
