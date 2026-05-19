@@ -72,7 +72,7 @@ struct PlayerView: View {
                                 showEpisodePicker = true
                             } label: {
                                 HStack(spacing: 4) {
-                                    Text(viewModel.currentEpisodeName)
+                                    Text(formatEpisodeName(viewModel.currentEpisodeName))
                                         .font(.caption)
                                     Image(systemName: "chevron.down")
                                         .font(.caption2)
@@ -380,6 +380,18 @@ struct PlayerView: View {
         }
     }
 
+    private let chineseNumbers = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+
+    private func formatEpisodeName(_ name: String) -> String {
+        let num = extractEpisodeNumber(name)
+        guard num > 0 else { return name }
+        if num <= 10 {
+            return "第\(chineseNumbers[num])集"
+        }
+        // For numbers > 10, keep as digits
+        return "第\(num)集"
+    }
+
     private func extractEpisodeNumber(_ name: String) -> Int {
         // If name looks like a URL, extract episode number from fragment or filename
         var searchName = name
@@ -433,7 +445,7 @@ struct PlayerView: View {
                                 playEpisode(ep)
                             } label: {
                                 HStack {
-                                    Text(ep.name)
+                                    Text(formatEpisodeName(ep.name))
                                         .font(.body)
                                     Spacer()
                                     if ep.name == viewModel.currentEpisodeName {
