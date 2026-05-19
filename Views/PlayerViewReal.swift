@@ -385,11 +385,19 @@ struct PlayerView: View {
     private func formatEpisodeName(_ name: String) -> String {
         let num = extractEpisodeNumber(name)
         guard num > 0 else { return name }
-        if num <= 10 {
-            return "第\(chineseNumbers[num])集"
+        return "第\(toChineseNumber(num))集"
+    }
+
+    private func toChineseNumber(_ n: Int) -> String {
+        if n <= 10 { return chineseNumbers[n] }
+        if n < 20 { return "十\(chineseNumbers[n % 10])" }
+        if n < 100 {
+            let tens = n / 10
+            let ones = n % 10
+            if ones == 0 { return "\(chineseNumbers[tens])十" }
+            return "\(chineseNumbers[tens])十\(chineseNumbers[ones])"
         }
-        // For numbers > 10, keep as digits
-        return "第\(num)集"
+        return "\(n)"
     }
 
     private func extractEpisodeNumber(_ name: String) -> Int {
