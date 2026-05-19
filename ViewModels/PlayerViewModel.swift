@@ -17,6 +17,7 @@ final class PlayerViewModel {
     // Auto-switch support
     var allSources: [PlaySource] = []
     var triedSourceKeys: Set<String> = []
+    var failedDomains: Set<String> = []
     var currentEpisodeName: String = ""
 
     let availableRates: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]

@@ -234,6 +234,13 @@ struct PlayerView: View {
                     AppLogger.log("Player item failed (KVO): \(msg)")
                     timeoutTask?.cancel()
                     playerError = msg
+                    // Record failed domain to skip same-CDN sources
+                    if let host = viewModel.currentSource?.sourceKey {
+                        // also try to get domain from playUrl
+                        if let pu = viewModel.playUrl, let u = URL(string: pu) {
+                            viewModel.failedDomains.insert(u.host ?? "")
+                        }
+                    }
                     if !switchingSource { Task { await tryNextSource() } }
                     return
                 case .readyToPlay:
@@ -270,6 +277,9 @@ struct PlayerView: View {
             if item.status != .readyToPlay && item.status != .failed {
                 AppLogger.log("Player timeout after 7s")
                 playerError = "视频加载超时，资源可能已失效"
+                if let pu = viewModel.playUrl, let u = URL(string: pu) {
+                    viewModel.failedDomains.insert(u.host ?? "")
+                }
                 if !switchingSource { Task { await tryNextSource() } }
             }
         }
@@ -317,6 +327,12 @@ struct PlayerView: View {
 
             do {
                 let resolvedURL = try await provider.getPlayUrl(episode: ep)
+                // Skip if this URL points to a previously failed CDN
+                if let u = URL(string: resolvedURL), let host = u.host, viewModel.failedDomains.contains(host) {
+                    AppLogger.log("tryNextSource: skip [\(src.name.prefix(20))] same dead CDN \(host)")
+                    await MainActor.run { viewModel.triedSourceKeys.insert(key) }
+                    continue
+                }
                 AppLogger.log("tryNextSource: switched to [\(src.name.prefix(20))] \(resolvedURL.prefix(100))")
 
                 await MainActor.run {
