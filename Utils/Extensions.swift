@@ -20,3 +20,10 @@ extension Array where Element == any ResourceProvider {
         first { $0.sourceKey == key }
     }
 }
+
+extension Array {
+    func uniqued<T: Hashable>(by keyPath: KeyPath<Element, T>) -> [Element] {
+        var seen = Set<T>()
+        return filter { seen.insert($0[keyPath: keyPath]).inserted }
+    }
+}

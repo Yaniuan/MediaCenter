@@ -16,6 +16,7 @@ struct PlayerView: View {
     @State private var isUserSeeking = false
     @State private var lastObserverTime: Double = 0
     @State private var statusObserver: NSKeyValueObservation?
+    @State private var showEpisodePicker = false
 
     private let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
@@ -64,6 +65,26 @@ struct PlayerView: View {
                         }
                         .buttonStyle(.plain)
                         .help("全屏")
+
+                        // Episode info + picker
+                        if !viewModel.currentEpisodeName.isEmpty {
+                            Button {
+                                showEpisodePicker = true
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(viewModel.currentEpisodeName)
+                                        .font(.caption)
+                                    Image(systemName: "chevron.down")
+                                        .font(.caption2)
+                                }
+                                .foregroundStyle(.white.opacity(0.8))
+                                .shadow(radius: 4)
+                            }
+                            .buttonStyle(.plain)
+                            .popover(isPresented: $showEpisodePicker, arrowEdge: .bottom) {
+                                episodePickerView
+                            }
+                        }
 
                         Spacer()
 
@@ -388,6 +409,76 @@ struct PlayerView: View {
             return source.episodes[pos]
         }
         return nil
+    }
+
+    // MARK: - Episode Picker
+
+    private var episodePickerView: some View {
+        let allEpisodes = viewModel.allSources
+            .flatMap { $0.episodes }
+            .uniqued(by: \.name)
+            .sorted { extractEpisodeNumber($0.name) < extractEpisodeNumber($1.name) }
+
+        return VStack(spacing: 0) {
+            Text("选集").font(.headline).padding(.vertical, 8)
+            Divider()
+            if allEpisodes.isEmpty {
+                Text("暂无剧集").font(.caption).foregroundStyle(.secondary).padding()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(allEpisodes, id: \.name) { ep in
+                            Button {
+                                showEpisodePicker = false
+                                playEpisode(ep)
+                            } label: {
+                                HStack {
+                                    Text(ep.name)
+                                        .font(.body)
+                                    Spacer()
+                                    if ep.name == viewModel.currentEpisodeName {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+                .frame(maxHeight: 300)
+            }
+        }
+        .frame(width: 200)
+    }
+
+    private func playEpisode(_ episode: Episode) {
+        guard let source = viewModel.allSources.first(where: { src in
+            src.episodes.contains(where: { $0.name == episode.name })
+        }) else { return }
+
+        Task {
+            // Try to get play URL from the source's provider
+            let key = source.sourceKey ?? ""
+            var url = episode.url
+            if let provider = sourceManager.providers.find(by: key) {
+                if let resolved = try? await provider.getPlayUrl(episode: episode) {
+                    url = resolved
+                }
+            }
+
+            await MainActor.run {
+                viewModel.currentEpisode = episode
+                viewModel.currentEpisodeName = episode.name
+                viewModel.currentSource = source
+                viewModel.playUrl = url
+                AppLogger.log("Switched to episode: \(episode.name)")
+            }
+        }
     }
 
     // MARK: - Setup / Teardown
