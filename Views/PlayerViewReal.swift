@@ -18,6 +18,7 @@ struct PlayerView: View {
     @State private var statusObserver: NSKeyValueObservation?
     @State private var showEpisodePicker = false
     @State private var isManualEpisodeSwitch = false
+    @AppStorage("autoSaveInterval") private var autoSaveInterval: Double = 5.0
 
     private let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
@@ -590,7 +591,7 @@ struct PlayerView: View {
     }
 
     private func startProgressTimer() {
-        progressSaveTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
+        progressSaveTimer = Timer.scheduledTimer(withTimeInterval: autoSaveInterval, repeats: true) { _ in
             Task { @MainActor in
                 guard viewModel.isPlaying, let item = viewModel.currentItem, viewModel.currentTime > 0 else { return }
                 favoritesViewModel.saveProgress(mediaId: item.id, currentTime: viewModel.currentTime, totalTime: viewModel.totalTime)
