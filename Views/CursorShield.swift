@@ -7,10 +7,20 @@ final class ShieldView: NSView {
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .arrow)
     }
+
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
+    }
 }
 
 struct CursorShield: NSViewRepresentable {
-    func makeNSView(context: Context) -> ShieldView { ShieldView() }
+    func makeNSView(context: Context) -> ShieldView {
+        let v = ShieldView()
+        v.wantsLayer = true
+        v.layer?.backgroundColor = .clear
+        return v
+    }
 
     func updateNSView(_ nsView: ShieldView, context: Context) {
         nsView.window?.invalidateCursorRects(for: nsView)

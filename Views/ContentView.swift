@@ -44,10 +44,12 @@ struct ContentView: View {
                     // Cursor shield: block WebView cursor tracking when media tab is hidden
                     if !(selectedTab == .media && detailStack.isEmpty) {
                         CursorShield()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     // Also shield when player overlays other content
                     if playerViewModel.isPresentingPlayer && selectedTab != .home {
                         CursorShield()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
 
                     // Home/Favorites/History/Sources/Settings - each toggles independently
