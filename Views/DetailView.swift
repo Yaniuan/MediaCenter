@@ -104,12 +104,20 @@ struct DetailView: View {
                 }
                 .padding()
             } else if detailViewModel.isLoading {
-                ProgressView("加载详情...")
+                VStack {
+                        Spacer()
+                        ProgressView("加载详情...")
+                        Spacer()
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = detailViewModel.errorMessage {
                 ContentUnavailableView("加载失败", systemImage: "exclamationmark.triangle", description: Text(error))
             } else {
-                ProgressView("加载详情...")
+                VStack {
+                        Spacer()
+                        ProgressView("加载详情...")
+                        Spacer()
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
