@@ -67,12 +67,6 @@ struct ContentView: View {
                     DetailView(item: detailStack.last ?? MediaItem(id: "", name: "", cover: "", year: nil, area: nil, type: nil, sourceKey: "", remarks: nil))
                         .opacity(detailStack.isEmpty || playerViewModel.isPresentingPlayer ? 0 : 1)
                         .allowsHitTesting(!detailStack.isEmpty && !playerViewModel.isPresentingPlayer)
-
-                    // Topmost cursor shield: block WebView NSTrackingArea leakage to other views
-                    if !(selectedTab == .media && detailStack.isEmpty) {
-                        CursorShield()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Floating "return to player" button when playing on other tabs
@@ -105,7 +99,6 @@ struct ContentView: View {
         .onChange(of: selectedTab) { oldTab, newTab in
             detailStack.removeAll()
             storedTab = newTab.rawValue
-            purgeCursorTrackingAreas()
             // Auto-pause when leaving home tab while playing
             if oldTab == .home && newTab != .home && playerViewModel.isPresentingPlayer {
                 playerViewModel.isPlaying = false
@@ -203,16 +196,6 @@ struct ContentView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.regularMaterial)
-        }
-    }
-
-    private func purgeCursorTrackingAreas() {
-        // WKWebView tracking areas can persist on the window even after WebView is hidden.
-        // Force-clear all cursor rects on the window content view.
-        if let cv = NSApp.keyWindow?.contentView {
-            cv.trackingAreas.forEach { cv.removeTrackingArea($0) }
-            cv.window?.invalidateCursorRects(for: cv)
-            cv.window?.resetCursorRects()
         }
     }
 
