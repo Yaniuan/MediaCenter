@@ -22,63 +22,32 @@ struct ContentView: View {
                 .fill(.quaternary)
                 .frame(width: 1)
 
-            ZStack {
-                if playerViewModel.isPresentingPlayer {
-                    PlayerView()
-                } else if let item = detailStack.last {
-                    VStack(spacing: 0) {
-                        HStack {
-                            Button {
-                                detailStack.removeLast()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "chevron.left")
-                                    Text("返回")
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            Spacer()
-                            Text(item.name).font(.headline).lineLimit(1)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.regularMaterial)
-                        Rectangle().fill(.quaternary).frame(height: 1)
-                        DetailView(item: item)
-                    }
-                } else {
-                    VStack(spacing: 0) {
-                        HStack {
-                            Text(selectedTab.rawValue)
-                                .font(.title3).fontWeight(.semibold)
-                            Spacer()
-                            if selectedTab == .home {
-                                Button {
-                                    showMessages = true
-                                } label: {
-                                    Image(systemName: "bell.fill")
-                                        .font(.title3)
-                                }
-                                .buttonStyle(.plain)
-                                .overlay(alignment: .topTrailing) {
-                                    if messagesViewModel.unreadCount > 0 {
-                                        Text("\(messagesViewModel.unreadCount)")
-                                            .font(.caption2).fontWeight(.bold)
-                                            .foregroundStyle(.white)
-                                            .padding(.horizontal, 4).padding(.vertical, 1)
-                                            .background(.red)
-                                            .clipShape(Capsule())
-                                            .offset(x: 8, y: -4)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.regularMaterial)
-                        Rectangle().fill(.quaternary).frame(height: 1)
+            VStack(spacing: 0) {
+                // Header bar
+                headerBar
+                Rectangle().fill(.quaternary).frame(height: 1)
+
+                // Content - MediaView always alive for persistent webviews
+                ZStack {
+                    // MediaView always in tree (never destroyed), hidden when not media tab or player
+                    MediaView()
+                        .opacity(selectedTab == .media && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .media && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
+
+                    // Other tab content (hidden when player or detail active)
+                    if selectedTab != .media && !playerViewModel.isPresentingPlayer && detailStack.isEmpty {
                         detailView
                     }
+
+                    if playerViewModel.isPresentingPlayer {
+                        PlayerView()
+                    }
+
+                    if let item = detailStack.last {
+                        DetailView(item: item)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .preferredColorScheme(.dark)
@@ -101,6 +70,56 @@ struct ContentView: View {
             searchViewModel.query = query
             Task { searchViewModel.search(with: sourceManager.providers) }
         })
+    }
+
+    @ViewBuilder
+    private var headerBar: some View {
+        if let item = detailStack.last {
+            HStack {
+                Button {
+                    detailStack.removeLast()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                        Text("返回")
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Text(item.name).font(.headline).lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial)
+        } else {
+            HStack {
+                Text(selectedTab.rawValue)
+                    .font(.title3).fontWeight(.semibold)
+                Spacer()
+                if selectedTab == .home {
+                    Button {
+                        showMessages = true
+                    } label: {
+                        Image(systemName: "bell.fill")
+                            .font(.title3)
+                    }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .topTrailing) {
+                        if messagesViewModel.unreadCount > 0 {
+                            Text("\(messagesViewModel.unreadCount)")
+                                .font(.caption2).fontWeight(.bold)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                                .background(.red)
+                                .clipShape(Capsule())
+                                .offset(x: 8, y: -4)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.regularMaterial)
+        }
     }
 
     private func restoreTab() {

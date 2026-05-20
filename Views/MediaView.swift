@@ -62,6 +62,7 @@ struct MediaView: View {
                     .id(selectedPlatform.rawValue)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             restoreOrder()
             if !platformName.isEmpty, let plat = MediaPlatform(rawValue: platformName) {
