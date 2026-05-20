@@ -15,6 +15,7 @@ struct MediaView: View {
     @State private var searchText = ""
     @State private var renamingTabID: UUID?
     @State private var renameText: String = ""
+    @State private var addressBarTexts: [MediaPlatform: String] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,6 +88,7 @@ struct MediaView: View {
                     VStack(spacing: 0) {
                         if isActive {
                             persistentTabBar(for: p)
+                            addressBar(for: p)
                         }
                         ZStack {
                             if let tabs = webViewManager.tabGroups[p] {
@@ -120,6 +122,68 @@ struct MediaView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func addressBar(for platform: MediaPlatform) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+            TextField(
+                "输入网址或搜索...",
+                text: Binding(
+                    get: { addressBarTexts[platform] ?? "" },
+                    set: { addressBarTexts[platform] = $0 }
+                )
+            )
+            .textFieldStyle(.plain)
+            .font(.caption)
+            .onSubmit {
+                navigateAddressBar(platform: platform)
+            }
+            if !(addressBarTexts[platform] ?? "").isEmpty {
+                Button {
+                    addressBarTexts[platform] = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(Color.primary.opacity(0.06))
+    }
+
+    private func navigateAddressBar(platform: MediaPlatform) {
+        guard let text = addressBarTexts[platform], !text.isEmpty else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        var urlString = trimmed
+        if !urlString.contains("://") {
+            if urlString.contains(".") && !urlString.contains(" ") {
+                urlString = "https://" + urlString
+            } else {
+                // Search query: use platform default search
+                let encoded = urlString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? urlString
+                let base: String
+                switch platform {
+                case .google: base = "https://www.google.com/search?q="
+                case .bing: base = "https://www.bing.com/search?q="
+                default: base = "https://www.google.com/search?q="
+                }
+                urlString = base + encoded
+            }
+        }
+        guard let url = URL(string: urlString) else { return }
+        if let tabID = webViewManager.activeTabs[platform],
+           let webView = webViewManager.multiTabWebView(for: platform, tabID: tabID) {
+            webView.load(URLRequest(url: url))
+        }
+        // Update address bar to show the actual URL
+        addressBarTexts[platform] = urlString
     }
 
     private func persistentTabBar(for platform: MediaPlatform) -> some View {
