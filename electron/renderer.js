@@ -17,6 +17,7 @@ const state = {
   activeMTab: {},
   // Source memory: "mediaId:epNum" -> sourceKey
   sourceMemory: JSON.parse(localStorage.getItem("mc_srcmem_v2") || "{}"),
+  wasPlaying: false,
 };
 
 const PLATFORMS = {
@@ -67,6 +68,21 @@ function switchTab(tab) {
   document.querySelectorAll(".sidebar-nav").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".content-panel").forEach(p => p.classList.toggle("active", p.dataset.panel === tab));
   $("headerTitle").textContent = TAB_NAMES[tab];
+
+  // Auto-pause video when leaving home tab
+  if (tab !== "home") {
+    const video = $("videoPlayer");
+    if (video && !video.paused) {
+      video.pause();
+      state.wasPlaying = true;
+    }
+  } else if (state.wasPlaying) {
+    const video = $("videoPlayer");
+    if (video && video.paused && video.src) {
+      video.play().catch(() => {});
+    }
+    state.wasPlaying = false;
+  }
 
   if (tab === "media") renderPlatformTabs();
   if (tab === "favorites") renderFavorites();
@@ -470,6 +486,10 @@ function renderPlatformTabs() {
   loadPlatform(state.activePlatform);
 }
 
+// Persistent iframe cache: key -> iframe element
+const iframeCache = {};
+const multiIframeCache = {}; // platform -> { tabId -> iframe }
+
 function loadPlatform(platform) {
   const container = $("mediaWebView");
   const info = PLATFORMS_WIN[platform];
@@ -481,11 +501,48 @@ function loadPlatform(platform) {
       state.multiTabs[platform] = [{ id: 1, name: "标签页1", url: info.url }];
       state.activeMTab[platform] = 1;
     }
-    const active = state.multiTabs[platform].find(t => t.id === state.activeMTab[platform]) || state.multiTabs[platform][0];
-    container.innerHTML = `<iframe src="${active.url}" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`;
+    if (!multiIframeCache[platform]) multiIframeCache[platform] = {};
+    
+    // Hide all existing iframes
+    container.innerHTML = "";
+    Object.values(iframeCache).forEach(f => f.style.display = "none");
+    Object.values(multiIframeCache).forEach(tabs => Object.values(tabs).forEach(f => f.style.display = "none"));
+    
+    const activeTab = state.multiTabs[platform].find(t => t.id === state.activeMTab[platform]) || state.multiTabs[platform][0];
+    const tabId = activeTab.id;
+    
+    // Create or reuse iframe for this tab
+    if (!multiIframeCache[platform][tabId]) {
+      const iframe = document.createElement("iframe");
+      iframe.src = activeTab.url;
+      iframe.setAttribute("allow", "autoplay; fullscreen");
+      iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups");
+      iframe.style.cssText = "width:100%;height:100%;border:none;";
+      multiIframeCache[platform][tabId] = iframe;
+    }
+    const iframe = multiIframeCache[platform][tabId];
+    iframe.style.display = "";
+    if (!container.contains(iframe)) container.appendChild(iframe);
   } else {
     $("multitabBar").innerHTML = "";
-    container.innerHTML = `<iframe src="${info.url}" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`;
+    
+    // Hide all existing iframes
+    container.innerHTML = "";
+    Object.values(iframeCache).forEach(f => f.style.display = "none");
+    Object.values(multiIframeCache).forEach(tabs => Object.values(tabs).forEach(f => f.style.display = "none"));
+    
+    // Create or reuse iframe for this platform
+    if (!iframeCache[platform]) {
+      const iframe = document.createElement("iframe");
+      iframe.src = info.url;
+      iframe.setAttribute("allow", "autoplay; fullscreen");
+      iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups");
+      iframe.style.cssText = "width:100%;height:100%;border:none;";
+      iframeCache[platform] = iframe;
+    }
+    const iframe = iframeCache[platform];
+    iframe.style.display = "";
+    if (!container.contains(iframe)) container.appendChild(iframe);
   }
 }
 
@@ -533,6 +590,12 @@ function renderMultiTabBar(platform) {
 
 function closeMTab(platform, tid) {
   state.multiTabs[platform] = state.multiTabs[platform].filter(t => t.id !== tid);
+  // Remove cached iframe
+  if (multiIframeCache[platform] && multiIframeCache[platform][tid]) {
+    const f = multiIframeCache[platform][tid];
+    if (f.parentNode) f.parentNode.removeChild(f);
+    delete multiIframeCache[platform][tid];
+  }
   if (state.multiTabs[platform].length === 0) {
     state.multiTabs[platform] = [{ id: 1, name: "标签页1", url: PLATFORMS_WIN[platform].url }];
     state.activeMTab[platform] = 1;
@@ -548,7 +611,7 @@ function renameMTab(platform, tid) {
   const newName = prompt("新标签名:", tab.name);
   if (newName && newName.trim()) {
     tab.name = newName.trim();
-    loadPlatform(platform);
+    renderMultiTabBar(platform);
   }
 }
 
