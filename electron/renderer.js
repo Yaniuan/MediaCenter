@@ -103,6 +103,33 @@ $("btnCloseMessages").addEventListener("click", () => {
   $("messagePanel").classList.remove("active");
 });
 
+async function syncFromGitHub() {
+  const container = $("messageList");
+  const oldHtml = container.innerHTML;
+  container.innerHTML = '<div class="empty-state"><span class="icon">⏳</span><span>同步中...</span></div>';
+  
+  try {
+    const result = await window.mediaCenter.syncGitHubReleases();
+    if (result.error) {
+      container.innerHTML = `<div class="empty-state"><span class="icon">❌</span><span>${result.error}</span></div>`;
+      setTimeout(() => { container.innerHTML = oldHtml; renderMessages(); }, 2000);
+      return;
+    }
+    if (result.messages && result.messages.length > 0) {
+      // Merge: keep existing read messages, add new ones
+      const existing = state.messages.filter(m => m.type !== "release" || !m.unread);
+      const existingIds = new Set(existing.map(m => m.id));
+      const newMsgs = result.messages.filter(m => !existingIds.has(m.id));
+      state.messages = [...newMsgs, ...existing];
+      localStorage.setItem("mc_msgs_v2", JSON.stringify(state.messages));
+    }
+  } catch (e) {
+    container.innerHTML = `<div class="empty-state"><span class="icon">❌</span><span>同步失败: ${e.message}</span></div>`;
+    setTimeout(() => renderMessages(), 2000);
+  }
+  renderMessages();
+}
+
 function renderMessages() {
   if (state.messages.length === 0) {
     state.messages = [
@@ -119,7 +146,7 @@ function renderMessages() {
   badge.textContent = unread;
   badge.classList.toggle("show", unread > 0);
 
-  container.innerHTML = state.messages.map((m, i) =>
+  container.innerHTML = '<button id="btnSyncGH" style="margin-bottom:10px;padding:6px 14px;background:var(--accent2);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">🔄 同步 GitHub 更新</button>' + state.messages.map((m, i) =>
     `<div class="message-item${m.unread ? ' unread' : ''}" data-idx="${i}">
       <div class="msg-title">${m.title}</div>
       <div class="msg-body">${m.body}</div>
@@ -127,6 +154,9 @@ function renderMessages() {
     </div>`
   ).join("");
 
+  const syncBtn = container.querySelector("#btnSyncGH");
+  if (syncBtn) syncBtn.addEventListener("click", syncFromGitHub);
+  
   container.querySelectorAll(".message-item").forEach(item => {
     item.addEventListener("click", async () => {
       const idx = parseInt(item.dataset.idx);

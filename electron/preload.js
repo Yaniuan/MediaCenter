@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("mediaCenter", {
   searchMedia: (query) => ipcRenderer.invoke("search-media", query),
   getEpisodes: (name, mediaId) => ipcRenderer.invoke("get-episodes", name, mediaId),
   getPlayUrl: (mediaId, episodeName, sourceKey) => ipcRenderer.invoke("get-play-url", mediaId, episodeName, sourceKey),
+  syncGitHubReleases: () => ipcRenderer.invoke("sync-github-releases"),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   getFavorites: () => ipcRenderer.invoke("get-favorites"),
   addFavorite: (item) => ipcRenderer.send("add-favorite", item),

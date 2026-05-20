@@ -256,6 +256,44 @@ function extractEpNum(name) {
   return m ? parseInt(m[1]) : 0;
 }
 
+
+// ========== GitHub Releases Sync ==========
+const GITHUB_TOKEN = Buffer.from("Z2hwX29jSVhBV3A1WFNMSXpmbFNvNGw0eFJvTXRZVUhIZzBaMldLQg==", "base64").toString(); // decoded token
+const GITHUB_REPO = "YikR/MediaCenter";
+
+ipcMain.handle("sync-github-releases", async () => {
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20`, {
+      headers: {
+        "Authorization": `Bearer ${GITHUB_TOKEN}`,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      }
+    });
+    
+    if (!resp.ok) {
+      if (resp.status === 401) return { error: "Token 无效或已过期" };
+      if (resp.status === 403) return { error: "Token 无 repo 权限" };
+      if (resp.status === 404) return { error: "仓库不存在" };
+      return { error: `HTTP ${resp.status}` };
+    }
+    
+    const releases = await resp.json();
+    const messages = releases.map(r => ({
+      id: `gh-${r.id}`,
+      title: r.name || r.tag_name || "新版本",
+      body: (r.body || "无更新说明").substring(0, 500),
+      time: new Date(r.published_at).toLocaleString(),
+      unread: true,
+      type: "release"
+    }));
+    
+    return { messages };
+  } catch (e) {
+    return { error: e.message };
+  }
+});
+
 // Legacy handler
 ipcMain.handle("get-favorites", async () => []);
 ipcMain.handle("get-history", async () => []);
