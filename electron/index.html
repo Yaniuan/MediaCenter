@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediaCenter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #1a1a2e;
+    --sidebar-bg: #16162a;
+    --text: #e0e0e0;
+    --accent: #6c63ff;
+    --accent-hover: #5a52d5;
+    --secondary: #2a2a40;
+    --border: #2a2a3a;
+    --danger: #ff4757;
+    --success: #2ed573;
+    --warning: #ffa502;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; height: 100vh; overflow: hidden;
+    -webkit-app-region: no-drag;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 200px; min-width: 200px;
+    background: var(--sidebar-bg);
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--border);
+    -webkit-app-region: drag;
+  }
+  .sidebar-header {
+    padding: 20px 16px 12px;
+    font-size: 16px; font-weight: 700;
+    color: var(--accent); letter-spacing: 1px;
+    -webkit-app-region: drag;
+  }
+  .sidebar-nav {
+    flex: 1; display: flex; flex-direction: column;
+    padding: 8px;
+    -webkit-app-region: no-drag;
+  }
+  .sidebar-nav button {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border: none; border-radius: 8px;
+    background: transparent; color: var(--text);
+    font-size: 14px; cursor: pointer;
+    transition: all .15s; text-align: left;
+    margin-bottom: 2px;
+  }
+  .sidebar-nav button:hover { background: var(--secondary); }
+  .sidebar-nav button.active {
+    background: var(--accent); color: #fff; font-weight: 600;
+  }
+  .sidebar-nav .icon { font-size: 18px; width: 24px; text-align: center; }
+  .sidebar-footer {
+    padding: 12px 16px; border-top: 1px solid var(--border);
+    font-size: 12px; color: #666;
+    -webkit-app-region: no-drag;
+  }
+
+  /* Main content */
+  .main {
+    flex: 1; display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  .header {
+    display: flex; align-items: center; padding: 10px 16px;
+    background: var(--sidebar-bg);
+    border-bottom: 1px solid var(--border);
+    -webkit-app-region: drag;
+    min-height: 44px;
+  }
+  .header .title {
+    font-size: 16px; font-weight: 600;
+    margin-right: auto;
+  }
+  .header-actions {
+    display: flex; gap: 8px;
+    -webkit-app-region: no-drag;
+  }
+  .header-actions button {
+    background: none; border: none; color: var(--text);
+    font-size: 18px; cursor: pointer; padding: 4px;
+    border-radius: 6px;
+  }
+  .header-actions button:hover { background: var(--secondary); }
+  .badge {
+    position: relative;
+  }
+  .badge::after {
+    content: attr(data-count);
+    position: absolute; top: -4px; right: -6px;
+    background: var(--danger); color: #fff;
+    font-size: 10px; font-weight: 700;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .badge:not([data-count])::after,
+  .badge[data-count="0"]::after { display: none; }
+
+  /* Content area */
+  .content {
+    flex: 1; position: relative;
+    overflow: hidden;
+  }
+  .content-panel {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+  }
+  .content-panel.active { display: flex; }
+
+  /* Home panel */
+  .home-panel {
+    padding: 40px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 20px;
+  }
+  .home-panel h2 {
+    font-size: 28px; color: var(--accent);
+  }
+  .home-panel .search-box {
+    display: flex; gap: 8px; width: 100%; max-width: 500px;
+  }
+  .home-panel input {
+    flex: 1; padding: 12px 16px;
+    border-radius: 10px; border: 1px solid var(--border);
+    background: var(--secondary); color: var(--text);
+    font-size: 15px; outline: none;
+  }
+  .home-panel input:focus { border-color: var(--accent); }
+  .home-panel button.primary {
+    padding: 12px 24px;
+    background: var(--accent); color: #fff;
+    border: none; border-radius: 10px;
+    font-size: 15px; cursor: pointer; font-weight: 600;
+  }
+  .home-panel button.primary:hover { background: var(--accent-hover); }
+  .results-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px; width: 100%; max-width: 800px;
+    max-height: 400px; overflow-y: auto;
+  }
+  .result-card {
+    background: var(--secondary); border-radius: 10px;
+    padding: 12px; cursor: pointer;
+    transition: transform .15s;
+  }
+  .result-card:hover { transform: scale(1.02); }
+  .result-card .name { font-weight: 600; margin-bottom: 4px; }
+  .result-card .info { font-size: 12px; color: #888; }
+
+  /* Platform tab bar (inside media panel) */
+  .platform-tabs {
+    display: flex; gap: 4px; padding: 6px 12px;
+    background: var(--sidebar-bg);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    -webkit-app-region: no-drag;
+  }
+  .platform-tab {
+    padding: 6px 14px; border-radius: 8px;
+    font-size: 13px; cursor: pointer;
+    white-space: nowrap; border: none;
+    background: var(--secondary); color: var(--text);
+    transition: all .15s;
+  }
+  .platform-tab:hover { background: #3a3a50; }
+  .platform-tab.active { background: var(--accent); color: #fff; font-weight: 600; }
+
+  /* WebView container */
+  .webview-container {
+    flex: 1; position: relative;
+    background: #000;
+  }
+  .webview-container iframe {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    border: none;
+  }
+
+  /* Video player */
+  .player-overlay {
+    position: absolute; inset: 0;
+    background: #000;
+    display: none; flex-direction: column;
+    z-index: 100;
+  }
+  .player-overlay.active { display: flex; }
+  .player-controls {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px;
+    background: rgba(0,0,0,.8);
+  }
+  .player-controls button {
+    background: none; border: none; color: #fff;
+    font-size: 20px; cursor: pointer;
+  }
+  .player-controls .progress {
+    flex: 1; height: 4px;
+    background: #333; border-radius: 2px;
+    cursor: pointer;
+  }
+  .player-controls .progress-fill {
+    height: 100%; background: var(--accent);
+    border-radius: 2px; width: 0%;
+  }
+
+  /* Message panel */
+  .message-panel {
+    position: absolute; inset: 0; z-index: 200;
+    background: var(--bg);
+    display: none; flex-direction: column;
+  }
+  .message-panel.active { display: flex; }
+  .message-list {
+    flex: 1; overflow-y: auto; padding: 12px;
+  }
+  .message-item {
+    padding: 12px; margin-bottom: 8px;
+    background: var(--secondary); border-radius: 10px;
+    cursor: pointer; transition: background .15s;
+    border-left: 3px solid transparent;
+  }
+  .message-item:hover { background: #333350; }
+  .message-item.unread { border-left-color: var(--accent); }
+  .message-item .msg-title { font-weight: 600; margin-bottom: 4px; }
+  .message-item .msg-body { font-size: 13px; color: #aaa; line-height: 1.5; }
+  .message-item .msg-time { font-size: 11px; color: #666; margin-top: 6px; }
+
+  /* Settings panel */
+  .settings-panel {
+    padding: 24px; max-width: 500px;
+  }
+  .settings-panel label {
+    display: block; margin-bottom: 16px;
+    font-size: 14px;
+  }
+  .settings-panel input[type=range] {
+    width: 100%; margin-top: 6px;
+  }
+  .settings-panel select {
+    width: 100%; padding: 8px;
+    background: var(--secondary); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    margin-top: 6px;
+  }
+  .settings-panel h3 {
+    margin: 20px 0 12px;
+    color: var(--accent); font-size: 15px;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+
+  /* Empty state */
+  .empty-state {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 100%; color: #666; gap: 8px;
+  }
+  .empty-state .icon { font-size: 40px; }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-header">🎬 MediaCenter</div>
+  <nav class="sidebar-nav">
+    <button data-tab="home" class="active"><span class="icon">🏠</span> 首页</button>
+    <button data-tab="media"><span class="icon">📺</span> 媒体</button>
+    <button data-tab="favorites"><span class="icon">⭐</span> 收藏</button>
+    <button data-tab="history"><span class="icon">🕐</span> 历史</button>
+    <button data-tab="sources"><span class="icon">📡</span> 源管理</button>
+    <button data-tab="settings"><span class="icon">⚙️</span> 设置</button>
+  </nav>
+  <div class="sidebar-footer">v1.0.0</div>
+</aside>
+
+<!-- Main Content -->
+<main class="main">
+  <header class="header">
+    <span class="title" id="headerTitle">首页</span>
+    <div class="header-actions">
+      <button id="btnMessages" class="badge" title="消息">🔔</button>
+    </div>
+  </header>
+
+  <div class="content">
+    <!-- Home -->
+    <div class="content-panel active" data-panel="home">
+      <div class="home-panel">
+        <h2>搜索你想看的</h2>
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="输入关键词搜索..." />
+          <button class="primary" id="btnSearch">🔍 搜索</button>
+        </div>
+        <div class="results-grid" id="searchResults"></div>
+      </div>
+    </div>
+
+    <!-- Media -->
+    <div class="content-panel" data-panel="media" style="flex-direction:column;">
+      <div class="platform-tabs" id="platformTabs"></div>
+      <div class="webview-container" id="mediaWebView"></div>
+    </div>
+
+    <!-- Favorites -->
+    <div class="content-panel" data-panel="favorites">
+      <div class="message-list" id="favoritesList">
+        <div class="empty-state"><span class="icon">⭐</span><span>暂无收藏</span></div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="content-panel" data-panel="history">
+      <div class="message-list" id="historyList">
+        <div class="empty-state"><span class="icon">🕐</span><span>暂无历史</span></div>
+      </div>
+    </div>
+
+    <!-- Sources -->
+    <div class="content-panel" data-panel="sources">
+      <div class="settings-panel" id="sourcesPanel">
+        <h3>📡 直播源</h3>
+        <div id="iptvChannels"><div class="empty-state"><span class="icon">📡</span><span>加载中...</span></div></div>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div class="content-panel" data-panel="settings">
+      <div class="settings-panel">
+        <h3>🎵 播放设置</h3>
+        <label>默认音量 <span id="volVal">100%</span>
+          <input type="range" min="0" max="100" value="100" id="volSlider" />
+        </label>
+        <label>播放速率
+          <select id="rateSelect">
+            <option value="0.5">0.5x</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2x</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <!-- Player Overlay -->
+    <div class="player-overlay" id="playerOverlay">
+      <video id="videoPlayer" style="flex:1;width:100%;" controls></video>
+      <div class="player-controls">
+        <button id="btnClosePlayer">✕</button>
+        <span id="playerTitle" style="margin-right:auto;">播放中...</span>
+      </div>
+    </div>
+
+    <!-- Messages Panel -->
+    <div class="message-panel" id="messagePanel">
+      <header class="header">
+        <span class="title">消息中心</span>
+        <div class="header-actions">
+          <button id="btnCloseMessages" title="关闭">✕</button>
+        </div>
+      </header>
+      <div class="message-list" id="messageList"></div>
+    </div>
+  </div>
+</main>
+
+<script src="renderer.js"></script>
+</body>
+</html>
