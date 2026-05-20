@@ -157,8 +157,16 @@ struct ContentView: View {
                         isSidebarVisible.toggle()
                     }
                 } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.title3)
+                    HStack(spacing: 4) {
+                        Image(systemName: isSidebarVisible ? "sidebar.left" : "sidebar.right")
+                            .font(.title3)
+                        Text(isSidebarVisible ? "收起" : "展开")
+                            .font(.caption)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.quaternary)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
                 .help(isSidebarVisible ? "收起侧边栏" : "展开侧边栏")
