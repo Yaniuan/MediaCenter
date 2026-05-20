@@ -4,7 +4,7 @@
   "description": "MediaCenter 全量播放源配置",
   "stats": {
     "direct_apis": 28,
-    "tvbox_configs": 75
+    "tvbox_configs": 92
   },
   "direct_sources": [
     {
@@ -654,6 +654,108 @@
       "url": "https://api.github.com/repos/\\(repo)/contents/sources.json",
       "type": "tvbox_config",
       "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ztha.top",
+      "url": "http://ztha.top/TVBox/GYCK.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "tv.nxog.top",
+      "url": "http://tv.nxog.top/m",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "ghproxy.cn",
+      "url": "https://ghproxy.cn/raw.githubusercontent.com/one/one/main/jsm.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "git.acwing.com",
+      "url": "https://git.acwing.com/lw0704/66/-/raw/master/jjzx.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "git.acwing.com",
+      "url": "https://git.acwing.com/lkq0379/zjys/-/raw/main/zjys.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "tv.nxog.top",
+      "url": "http://tv.nxog.top/m/111.php?ou=公众号欧歌",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "bitbucket.org",
+      "url": "https://bitbucket.org/xduo/duoapi/raw/master/xpg.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "mzjk.top",
+      "url": "http://mzjk.top/禁止贩卖",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "ztha.top",
+      "url": "https://ztha.top/TVBox/thdjk.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "home.jundie.top:81",
+      "url": "http://home.jundie.top:81/top98.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "hucongrong.web3v.work",
+      "url": "http://hucongrong.web3v.work/风水/fxz/fxz.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "chuanshuo.77blog.cn",
+      "url": "https://chuanshuo.77blog.cn/tv.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "gh-proxy.com",
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/gaotianliuyun/gao/master/js.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "xhztv.top",
+      "url": "http://xhztv.top/DC.txt",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "xhztv.top",
+      "url": "http://xhztv.top/dc",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "bp.tvbox.cam",
+      "url": "http://bp.tvbox.cam",
+      "type": "tvbox_config",
+      "description": "用户提供"
+    },
+    {
+      "name": "www.yingm.cc",
+      "url": "https://www.yingm.cc/dm/dm.json",
+      "type": "tvbox_config",
+      "description": "用户提供"
     }
   ]
 }
