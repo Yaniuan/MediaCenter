@@ -41,17 +41,6 @@ struct ContentView: View {
                         .opacity(selectedTab == .media && detailStack.isEmpty ? 1 : 0)
                         .allowsHitTesting(selectedTab == .media && detailStack.isEmpty)
 
-                    // Cursor shield: block WebView cursor tracking when media tab is hidden
-                    if !(selectedTab == .media && detailStack.isEmpty) {
-                        CursorShield()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    // Also shield when player overlays other content
-                    if playerViewModel.isPresentingPlayer && selectedTab != .home {
-                        CursorShield()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-
                     // Home/Favorites/History/Sources/Settings - each toggles independently
                     HomeView()
                         .opacity(selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
@@ -78,6 +67,13 @@ struct ContentView: View {
                     DetailView(item: detailStack.last ?? MediaItem(id: "", name: "", cover: "", year: nil, area: nil, type: nil, sourceKey: "", remarks: nil))
                         .opacity(detailStack.isEmpty || playerViewModel.isPresentingPlayer ? 0 : 1)
                         .allowsHitTesting(!detailStack.isEmpty && !playerViewModel.isPresentingPlayer)
+
+                    // Topmost cursor shield: block WebView NSTrackingArea leakage to other views
+                    if !(selectedTab == .media && detailStack.isEmpty) {
+                        CursorShield()
+                            .allowsHitTesting(false)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Floating "return to player" button when playing on other tabs
