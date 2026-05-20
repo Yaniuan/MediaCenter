@@ -41,6 +41,15 @@ struct ContentView: View {
                         .opacity(selectedTab == .media && detailStack.isEmpty ? 1 : 0)
                         .allowsHitTesting(selectedTab == .media && detailStack.isEmpty)
 
+                    // Cursor shield: block WebView cursor tracking when media tab is hidden
+                    if !(selectedTab == .media && detailStack.isEmpty) {
+                        CursorShield()
+                    }
+                    // Also shield when player overlays other content
+                    if playerViewModel.isPresentingPlayer && selectedTab != .home {
+                        CursorShield()
+                    }
+
                     // Home/Favorites/History/Sources/Settings - each toggles independently
                     HomeView()
                         .opacity(selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)

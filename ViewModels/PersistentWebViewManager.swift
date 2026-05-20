@@ -105,6 +105,7 @@ final class PersistentWebViewManager {
 struct PersistentSingleWebView: NSViewRepresentable {
     let url: URL
     let platform: MediaPlatform
+    let isVisible: Bool
     @Environment(PersistentWebViewManager.self) private var manager
 
     func makeNSView(context: Context) -> WKWebView {
@@ -115,15 +116,20 @@ struct PersistentSingleWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
-        // CSS injection to fix cursor / data-detector issues on macOS
-        let css = """
-        * { cursor: auto !important; }
-        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
-            cursor: pointer !important;
-        }
+        // CSS injection to fix cursor / data-detector issues on macOS (MutationObserver for SPA)
+        let cssJS = """
+        (function(){
+          var css="*{cursor:auto!important}input,textarea,[contenteditable]{cursor:text!important}a,a *,button,[role=button],summary,select,label[for],input[type=submit],input[type=button],input[type=reset],input[type=file],details,.btn,[onclick]{cursor:pointer!important}";
+          var style=document.createElement('style');
+          style.id='mediacenter-cursor-fix';
+          style.textContent=css;
+          document.head.appendChild(style);
+          new MutationObserver(function(){
+            if(!document.getElementById('mediacenter-cursor-fix'))document.head.appendChild(style.cloneNode(true))
+          }).observe(document.documentElement||document.body,{childList:true,subtree:true});
+        })();
         """
-        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
-        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        let script = WKUserScript(source: cssJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
         config.userContentController.addUserScript(script)
 
         let view = WKWebView(frame: .zero, configuration: config)
@@ -135,7 +141,11 @@ struct PersistentSingleWebView: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        if !isVisible {
+            nsView.evaluateJavaScript("document.querySelectorAll('video,audio').forEach(function(e){e.pause()})")
+        }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -182,6 +192,7 @@ struct PersistentMultiTabWebView: NSViewRepresentable {
     let url: URL
     let platform: MediaPlatform
     let tabID: UUID
+    let isVisible: Bool
     @Environment(PersistentWebViewManager.self) private var manager
 
     func makeNSView(context: Context) -> WKWebView {
@@ -192,15 +203,20 @@ struct PersistentMultiTabWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
-        // CSS injection to fix cursor / data-detector issues on macOS
-        let css = """
-        * { cursor: auto !important; }
-        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
-            cursor: pointer !important;
-        }
+        // CSS injection to fix cursor / data-detector issues on macOS (MutationObserver for SPA)
+        let cssJS = """
+        (function(){
+          var css="*{cursor:auto!important}input,textarea,[contenteditable]{cursor:text!important}a,a *,button,[role=button],summary,select,label[for],input[type=submit],input[type=button],input[type=reset],input[type=file],details,.btn,[onclick]{cursor:pointer!important}";
+          var style=document.createElement('style');
+          style.id='mediacenter-cursor-fix';
+          style.textContent=css;
+          document.head.appendChild(style);
+          new MutationObserver(function(){
+            if(!document.getElementById('mediacenter-cursor-fix'))document.head.appendChild(style.cloneNode(true))
+          }).observe(document.documentElement||document.body,{childList:true,subtree:true});
+        })();
         """
-        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
-        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        let script = WKUserScript(source: cssJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
         config.userContentController.addUserScript(script)
 
         let view = WKWebView(frame: .zero, configuration: config)
@@ -212,7 +228,11 @@ struct PersistentMultiTabWebView: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        if !isVisible {
+            nsView.evaluateJavaScript("document.querySelectorAll('video,audio').forEach(function(e){e.pause()})")
+        }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 

@@ -139,7 +139,7 @@ struct MediaView: View {
                                         if isActive {
                                             addressBar(for: p, tabID: tab.id)
                                         }
-                                        PersistentMultiTabWebView(url: tab.url, platform: p, tabID: tab.id)
+                                        PersistentMultiTabWebView(url: tab.url, platform: p, tabID: tab.id, isVisible: isActive)
                                     }
                                     .opacity(isActive && webViewManager.activeTabs[p] == tab.id ? 1 : 0)
                                     .allowsHitTesting(isActive && webViewManager.activeTabs[p] == tab.id)
@@ -151,7 +151,7 @@ struct MediaView: View {
                     .allowsHitTesting(isActive)
                 } else {
                     if let url = PersistentWebViewManager.defaultURLs[p] {
-                        PersistentSingleWebView(url: url, platform: p)
+                        PersistentSingleWebView(url: url, platform: p, isVisible: isActive)
                             .opacity(isActive ? 1 : 0)
                             .allowsHitTesting(isActive)
                     }
@@ -458,15 +458,20 @@ struct DouyinWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
-        // CSS injection to fix cursor / data-detector issues on macOS
-        let css = """
-        * { cursor: auto !important; }
-        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
-            cursor: pointer !important;
-        }
+        // CSS injection to fix cursor / data-detector issues on macOS (MutationObserver for SPA)
+        let cssJS = """
+        (function(){
+          var css="*{cursor:auto!important}input,textarea,[contenteditable]{cursor:text!important}a,a *,button,[role=button],summary,select,label[for],input[type=submit],input[type=button],input[type=reset],input[type=file],details,.btn,[onclick]{cursor:pointer!important}";
+          var style=document.createElement('style');
+          style.id='mediacenter-cursor-fix';
+          style.textContent=css;
+          document.head.appendChild(style);
+          new MutationObserver(function(){
+            if(!document.getElementById('mediacenter-cursor-fix'))document.head.appendChild(style.cloneNode(true))
+          }).observe(document.documentElement||document.body,{childList:true,subtree:true});
+        })();
         """
-        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
-        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        let script = WKUserScript(source: cssJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
         config.userContentController.addUserScript(script)
 
         let view = WKWebView(frame: .zero, configuration: config)
@@ -480,7 +485,7 @@ struct DouyinWebView: NSViewRepresentable {
     func updateNSView(_ nsView: WKWebView, context: Context) {
         // Pause media when hidden
         if !isVisible {
-
+            nsView.evaluateJavaScript("document.querySelectorAll('video,audio').forEach(function(e){e.pause()})")
         }
     }
 
@@ -518,15 +523,20 @@ struct PlatformWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
-        // CSS injection to fix cursor / data-detector issues on macOS
-        let css = """
-        * { cursor: auto !important; }
-        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
-            cursor: pointer !important;
-        }
+        // CSS injection to fix cursor / data-detector issues on macOS (MutationObserver for SPA)
+        let cssJS = """
+        (function(){
+          var css="*{cursor:auto!important}input,textarea,[contenteditable]{cursor:text!important}a,a *,button,[role=button],summary,select,label[for],input[type=submit],input[type=button],input[type=reset],input[type=file],details,.btn,[onclick]{cursor:pointer!important}";
+          var style=document.createElement('style');
+          style.id='mediacenter-cursor-fix';
+          style.textContent=css;
+          document.head.appendChild(style);
+          new MutationObserver(function(){
+            if(!document.getElementById('mediacenter-cursor-fix'))document.head.appendChild(style.cloneNode(true))
+          }).observe(document.documentElement||document.body,{childList:true,subtree:true});
+        })();
         """
-        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
-        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        let script = WKUserScript(source: cssJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
         config.userContentController.addUserScript(script)
 
         let view = WKWebView(frame: .zero, configuration: config)
@@ -575,15 +585,20 @@ struct WebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
-        // CSS injection to fix cursor / data-detector issues on macOS
-        let css = """
-        * { cursor: auto !important; }
-        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
-            cursor: pointer !important;
-        }
+        // CSS injection to fix cursor / data-detector issues on macOS (MutationObserver for SPA)
+        let cssJS = """
+        (function(){
+          var css="*{cursor:auto!important}input,textarea,[contenteditable]{cursor:text!important}a,a *,button,[role=button],summary,select,label[for],input[type=submit],input[type=button],input[type=reset],input[type=file],details,.btn,[onclick]{cursor:pointer!important}";
+          var style=document.createElement('style');
+          style.id='mediacenter-cursor-fix';
+          style.textContent=css;
+          document.head.appendChild(style);
+          new MutationObserver(function(){
+            if(!document.getElementById('mediacenter-cursor-fix'))document.head.appendChild(style.cloneNode(true))
+          }).observe(document.documentElement||document.body,{childList:true,subtree:true});
+        })();
         """
-        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
-        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        let script = WKUserScript(source: cssJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
         config.userContentController.addUserScript(script)
 
         let view = WKWebView(frame: .zero, configuration: config)
