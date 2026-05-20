@@ -282,6 +282,7 @@ final class SourceManager {
             Task.detached { [weak self] in
                 guard let self else { return }
                 await self.autoVerifyPassport()
+                await self.reloadAllSources()
             }
         }
     }
@@ -464,7 +465,6 @@ final class SourceManager {
                 UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
                 isRemoteUnlocked = true
                 AppLogger.log("Passport verified OK, unlocking remote sources")
-                await reloadAllSources()
                 return true
             } else {
                 AppLogger.log("Passport mismatch: expected len=\(expected.count) got len=\(given.count)")
@@ -510,7 +510,6 @@ final class SourceManager {
                 UserDefaults.standard.set(currentHash, forKey: passportDefaultsKey)
                 UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
                 AppLogger.log("autoVerifyPassport: remote unlocked")
-                await reloadAllSources()
             } else {
                 AppLogger.log("autoVerifyPassport: passport changed, clearing saved")
                 UserDefaults.standard.removeObject(forKey: passportDefaultsKey)

@@ -177,6 +177,8 @@ struct SourceManagerView: View {
                             isVerifying = false
                             if ok {
                                 showPassportSheet = false
+                                // Trigger reload in background
+                                Task { await sourceManager.reloadAllSources() }
                             } else {
                                 passportError = "密码错误，请重试"
                             }
