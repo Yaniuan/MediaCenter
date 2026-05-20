@@ -41,8 +41,8 @@ const PLATFORMS_WIN = (() => {
   return p;
 })();
 
-const TABS = ["home", "media", "favorites", "history", "settings"];
-const TAB_NAMES = { home: "首页", media: "媒体", favorites: "收藏", history: "历史", settings: "设置" };
+const TABS = ["home", "media", "favorites", "history", "sources", "settings"];
+const TAB_NAMES = { home: "首页", media: "媒体", favorites: "收藏", history: "历史", sources: "源管理", settings: "设置" };
 
 // ========== Helpers ==========
 function $(id) { return document.getElementById(id); }
@@ -87,6 +87,7 @@ function switchTab(tab) {
   if (tab === "media") renderPlatformTabs();
   if (tab === "favorites") renderFavorites();
   if (tab === "history") renderHistory();
+  if (tab === "sources") renderSources();
   if (tab === "settings") loadSettings();
 }
 
@@ -741,6 +742,42 @@ function addToHistory(name, ep) {
   localStorage.setItem("mc_hist_v2", JSON.stringify(state.history));
 }
 
+// ========== Sources Manager ==========
+async function renderSources() {
+  const container = $("sourcesList");
+  container.innerHTML = '<div class="empty-state"><span class="icon">⏳</span><span>加载中...</span></div>';
+  
+  try {
+    const info = await window.mediaCenter.getSourcesInfo();
+    const sources = info.sources || [];
+    const origin = info.origin || "local";
+    const count = info.count || sources.length;
+    
+    // Stats
+    const statsHtml = `<div class="src-stats">
+      <div class="src-stat">📡 共 <span class="num">${count}</span> 个源</div>
+      <div class="src-stat">📍 来源: <span class="src-badge ${origin}">${origin === "remote" ? "GitHub远程" : "本地内置"}</span></div>
+    </div>`;
+    
+    const listHtml = sources.map((s, i) => `
+      <div class="src-item">
+        <span class="src-name">${i+1}. ${s.name || "未命名"}</span>
+        <span class="src-url">${s.api_url || s.search_url || ""}</span>
+        <span class="src-badge ${s.origin || origin}">${s.origin === "remote" ? "远程" : "本地"}</span>
+      </div>
+    `).join("");
+    
+    container.innerHTML = statsHtml + (sources.length > 0 ? listHtml : '<div class="empty-state"><span class="icon">😕</span><span>暂无源</span></div>');
+  } catch (e) {
+    container.innerHTML = `<div class="empty-state"><span class="icon">❌</span><span>加载失败: ${e.message}</span></div>`;
+  }
+}
+
+// Refresh sources button
+$("btnRefreshSources")?.addEventListener("click", async () => {
+  await renderSources();
+});
+
 // ========== Settings ==========
 function loadSettings() {
   $("setVolSlider").value = state.volume;
@@ -795,11 +832,7 @@ async function loadSources() {
 
 // ========== Init ==========
 (async function init() {
-  // Hide sources tab on Windows
-  if (window.mediaCenter?.isWindows) {
-    const sourcesBtn = document.querySelector('.sidebar-nav[data-tab="sources"]');
-    if (sourcesBtn) sourcesBtn.style.display = 'none';
-  }
+  // Sources tab is now available on all platforms
   
   await loadSources();
   renderMessages();

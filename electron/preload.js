@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("mediaCenter", {
     ipcRenderer.on("platform-changed", (_, platform) => callback(platform));
   },
   getSources: () => ipcRenderer.invoke("get-sources"),
+  getSourcesInfo: () => ipcRenderer.invoke("get-sources-info"),
   searchMedia: (query) => ipcRenderer.invoke("search-media", query),
   getEpisodes: (name, mediaId) => ipcRenderer.invoke("get-episodes", name, mediaId),
   getPlayUrl: (mediaId, episodeName, sourceKey) => ipcRenderer.invoke("get-play-url", mediaId, episodeName, sourceKey),

@@ -4,6 +4,7 @@ const fs = require("fs");
 
 let mainWindow;
 let sources = [];
+let sourcesOrigin = "local"; // "remote" or "local"
 let sourcesLoaded = false;
 
 function createWindow() {
@@ -55,6 +56,7 @@ async function loadAllSources() {
       const decoded = Buffer.from(data.content, "base64").toString();
       const config = JSON.parse(decoded);
       sources = config.sources || config;
+      sourcesOrigin = "remote";
       sourcesLoaded = true;
       console.log(`Loaded ${sources.length} sources from GitHub remote`);
       return;
@@ -72,6 +74,7 @@ async function loadAllSources() {
       if (!Array.isArray(sources) && sources.sources) {
         sources = sources.sources;
       }
+      sourcesOrigin = "local";
       sourcesLoaded = true;
       console.log(`Loaded ${sources.length} sources from local file`);
     }
@@ -102,6 +105,18 @@ ipcMain.handle("open-external", async (_, url) => {
 ipcMain.handle("get-sources", async () => {
   if (!sourcesLoaded) await loadAllSources();
   return sources;
+});
+
+ipcMain.handle("get-sources-info", async () => {
+  if (!sourcesLoaded) await loadAllSources();
+  return {
+    sources: sources.map(s => ({
+      ...s,
+      origin: sourcesOrigin
+    })),
+    origin: sourcesOrigin,
+    count: sources.length
+  };
 });
 
 ipcMain.handle("search-media", async (_, query) => {
