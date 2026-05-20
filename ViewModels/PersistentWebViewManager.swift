@@ -132,14 +132,35 @@ struct PersistentSingleWebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let navURL = navigationAction.request.url else { decisionHandler(.cancel); return }
-            if ["http", "https", "about", "data"].contains(navURL.scheme?.lowercased() ?? "") {
+            let scheme = navURL.scheme?.lowercased() ?? ""
+            // Allow standard web schemes + javascript/bookmarklets
+            if ["http", "https", "about", "data", "blob", "file"].contains(scheme) {
                 decisionHandler(.allow); return
             }
-            decisionHandler(.cancel)
+            // Open external schemes (mailto, tel, etc.) in system handler
+            if scheme != "" && scheme != "javascript" {
+                NSWorkspace.shared.open(navURL)
+                decisionHandler(.cancel); return
+            }
+            decisionHandler(.allow)
         }
         func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
                      for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
             if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
+        }
+        // Handle JavaScript alerts
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            completionHandler()
+        }
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            completionHandler(true)
+        }
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            completionHandler(defaultText)
         }
     }
 }
@@ -177,14 +198,35 @@ struct PersistentMultiTabWebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let navURL = navigationAction.request.url else { decisionHandler(.cancel); return }
-            if ["http", "https", "about", "data"].contains(navURL.scheme?.lowercased() ?? "") {
+            let scheme = navURL.scheme?.lowercased() ?? ""
+            // Allow standard web schemes + javascript/bookmarklets
+            if ["http", "https", "about", "data", "blob", "file"].contains(scheme) {
                 decisionHandler(.allow); return
             }
-            decisionHandler(.cancel)
+            // Open external schemes (mailto, tel, etc.) in system handler
+            if scheme != "" && scheme != "javascript" {
+                NSWorkspace.shared.open(navURL)
+                decisionHandler(.cancel); return
+            }
+            decisionHandler(.allow)
         }
         func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
                      for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
             if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
+        }
+        // Handle JavaScript alerts
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            completionHandler()
+        }
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            completionHandler(true)
+        }
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            completionHandler(defaultText)
         }
     }
 }
