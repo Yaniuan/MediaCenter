@@ -159,6 +159,32 @@ final class SourceManager {
         // === 其他 ===
         "https://youdu.fan/DC.txt",
         "https://qixing.myhkw.com/DC.txt",
+
+        // === 影探线路 ===
+        "http://www.lyyytv.cn/yt/yt.json",
+        // === 无意线路 ===
+        "https://www.wya6.cn/tv/yc.json",
+        // === 健康家用 ===
+        "https://gitlab.com/noimank/tvbox/-/raw/main/tvbox1.json",
+        // === 高天流云系列 ===
+        "https://gh-proxy.com/raw.githubusercontent.com/gaotianliuyun/gao/master/0827.json",
+        "https://gh-proxy.com/raw.githubusercontent.com/gaotianliuyun/gao/master/js.json",
+        "https://gh-proxy.com/raw.githubusercontent.com/gaotianliuyun/gao/master/XYQ.json",
+
+        // === 聚玩盒子新增 ===
+        "http://box.ufuzi.com/tv/qq/短剧频道/api.json",
+        "http://fmys.top/fmys.json",
+        "http://hello.肥猫.com",
+        "http://qxyc.cc/自用测试",
+        "http://我不是.摸鱼儿.com",
+        "https://3043.kstore.space/bhvip/bh/bh2.json",
+        "https://3043.kstore.space/bhvip/bh/box.json",
+        "https://7337.kstore.vip/tw.json",
+        "https://9280.kstore.space/wex.json",
+        "https://chuanshuo.77blog.cn/tv.json",
+        "https://jihulab.com/ymz1231/xymz/-/raw/main/ymshaoer",
+        "https://ym.wya6.cn/",
+        "https://yydsys.top/duo",
     ]
 
     init() {
@@ -283,6 +309,18 @@ final class SourceManager {
                         return (u, config)
                     } catch {
                         AppLogger.log("Config fail \(u.prefix(40)): \(error.localizedDescription)")
+                        // Fallback: try cached copy from previous successful load
+                        let fileName = u
+                            .replacingOccurrences(of: "://", with: "_")
+                            .replacingOccurrences(of: "/", with: "_")
+                            .appending(".json")
+                        let dir = URL.appSupportDir.appendingPathComponent("Sources", isDirectory: true)
+                        let cacheURL = dir.appendingPathComponent(fileName)
+                        if let cachedData = try? Data(contentsOf: cacheURL),
+                           let cachedConfig = try? JSONDecoder().decode(TVBoxConfig.self, from: cachedData) {
+                            AppLogger.log("Config loaded from cache: \(u.prefix(40))")
+                            return (u, cachedConfig)
+                        }
                         return (u, nil)
                     }
                 }

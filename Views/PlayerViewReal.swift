@@ -198,16 +198,29 @@ struct PlayerView: View {
                 Text(url).font(.caption2).foregroundStyle(.tertiary).lineLimit(2).multilineTextAlignment(.center)
 
                 HStack(spacing: 12) {
-                    // Try next source button (only if more sources available)
+                    // Try next source button
                     let remaining = viewModel.allSources.count - viewModel.triedSourceKeys.count
-                    if remaining > 0 {
-                        Button {
-                            Task { await tryNextSource() }
-                        } label: {
-                            Label("切换源 (\(remaining))", systemImage: "arrow.triangle.2.circlepath")
+                    if viewModel.allSources.count > 1 {
+                        HStack(spacing: 8) {
+                            if remaining > 0 {
+                                Button {
+                                    Task { await tryNextSource() }
+                                } label: {
+                                    Label("切换源 (\(remaining))", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.blue)
+                            }
+                            Button {
+                                viewModel.triedSourceKeys = []
+                                playerError = nil
+                                Task { await tryNextSource() }
+                            } label: {
+                                Label("重试全部", systemImage: "arrow.counterclockwise")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.blue)
                     }
 
                     // Browser fallback
@@ -277,7 +290,7 @@ struct PlayerView: View {
                 isManualEpisodeSwitch = false
                 // Remember this source as the preferred one for future playback
                 if let mediaItem = viewModel.currentItem, let src = viewModel.currentSource {
-                    favoritesViewModel.savePreferredSource(mediaId: mediaItem.id, sourceKey: src.sourceKey ?? "")
+                    favoritesViewModel.savePreferredSource(mediaId: mediaItem.id, episodeNumber: extractEpisodeNumber(viewModel.currentEpisodeName), sourceKey: src.sourceKey ?? "")
                 }
                 var seekTarget: Double? = viewModel.pendingSeek
                 if seekTarget == nil, let mediaItem = viewModel.currentItem {
@@ -428,11 +441,8 @@ struct PlayerView: View {
         for ep in source.episodes {
             if extractEpisodeNumber(ep.name) == index { return ep }
         }
-        // Fallback: positional matching
-        let pos = index - 1
-        if pos >= 0, pos < source.episodes.count {
-            return source.episodes[pos]
-        }
+        // No fallback: only exact episode number matches
+        // to prevent wrong episode auto-switching
         return nil
     }
 

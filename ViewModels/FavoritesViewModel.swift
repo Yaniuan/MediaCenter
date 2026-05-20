@@ -161,16 +161,22 @@ final class FavoritesViewModel {
     private var preferredSources: [String: String] = [:]
     private let preferredSourcesKey = "preferred_sources_data"
 
-    func savePreferredSource(mediaId: String, sourceKey: String) {
+    func savePreferredSource(mediaId: String, episodeNumber: Int, sourceKey: String) {
         loadPreferredSources()
-        preferredSources[mediaId] = sourceKey
+        let key = episodeNumber > 0 ? "\(mediaId):\(episodeNumber)" : mediaId
+        preferredSources[key] = sourceKey
         guard let data = try? JSONEncoder().encode(preferredSources) else { return }
         UserDefaults.standard.set(data, forKey: preferredSourcesKey)
-        AppLogger.log("Saved preferred source: \(mediaId) -> \(sourceKey)")
+        AppLogger.log("Saved preferred source: \(key) -> \(sourceKey)")
     }
 
-    func getPreferredSource(mediaId: String) -> String? {
+    func getPreferredSource(mediaId: String, episodeNumber: Int = 0) -> String? {
         loadPreferredSources()
+        // Try per-episode key first
+        if episodeNumber > 0, let val = preferredSources["\(mediaId):\(episodeNumber)"] {
+            return val
+        }
+        // Fallback to media-level (backward compatible)
         return preferredSources[mediaId]
     }
 

@@ -74,31 +74,44 @@ final class TVBoxSourceProvider: ResourceProvider {
         let raw = episode.url
         AppLogger.log("getPlayUrl raw: \(raw.prefix(120))")
 
-        // Strategy: direct URL first, parser only as fallback
-        // Most parsers return HTML pages that AVPlayer can't play
-
-        // If already a full URL, use it directly
+        // If already a full URL that looks like a direct video (m3u8/mp4/ts/flv), use it
         if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
-            AppLogger.log("getPlayUrl direct: \(raw.prefix(100))")
+            let lower = raw.lowercased()
+            if lower.contains(".m3u8") || lower.contains(".mp4") || lower.contains(".ts") || lower.contains(".flv") {
+                AppLogger.log("getPlayUrl direct video: \(raw.prefix(100))")
+                return raw
+            }
+            // Could be a play page URL - try parser first if available
+            if let p = parserURL, !p.isEmpty {
+                let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+                let final = p + encoded
+                AppLogger.log("getPlayUrl http via parser: \(final.prefix(120))")
+                return final
+            }
+            AppLogger.log("getPlayUrl direct (no parser): \(raw.prefix(100))")
             return raw
         }
 
-        // If relative URL, prepend base URL
-        if raw.hasPrefix("/") {
-            if let apiURL = URL(string: baseURL) {
-                var components = URLComponents()
-                components.scheme = apiURL.scheme
-                components.host = apiURL.host
-                components.port = apiURL.port
+        // Relative URL: prepend base URL
+        if let apiURL = URL(string: baseURL) {
+            var components = URLComponents()
+            components.scheme = apiURL.scheme
+            components.host = apiURL.host
+            components.port = apiURL.port
+            if raw.hasPrefix("/") {
                 components.path = raw
-                if let final = components.string {
-                    AppLogger.log("getPlayUrl relative: \(final.prefix(100))")
-                    return final
-                }
+            } else {
+                // Path relative to API base path
+                let basePath = apiURL.path.hasSuffix("/") ? apiURL.path : (apiURL.path as NSString).deletingLastPathComponent + "/"
+                components.path = basePath + raw
+            }
+            if let final = components.string {
+                AppLogger.log("getPlayUrl relative: \(final.prefix(100))")
+                return final
             }
         }
 
-        // Parser as last resort (most are web-page parsers, not stream parsers)
+        // Parser as last resort
         if let p = parserURL, !p.isEmpty {
             let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
             let final = p + encoded
@@ -106,7 +119,7 @@ final class TVBoxSourceProvider: ResourceProvider {
             return final
         }
 
-        AppLogger.log("getPlayUrl fallback: \(raw.prefix(100))")
+        AppLogger.log("getPlayUrl raw return: \(raw.prefix(100))")
         return raw
     }
 

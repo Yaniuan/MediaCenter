@@ -152,7 +152,8 @@ struct HistoryView: View {
     private func resumePlayback(entry: HistoryEntry) {
         AppLogger.log("Resume playback: \(entry.name) \(entry.episodeName) at \(entry.currentTime)s")
 
-        let preferredKey = viewModel.getPreferredSource(mediaId: entry.mediaId) ?? entry.sourceKey
+        let epNum = Int(entry.episodeName.compactMap { $0.isNumber ? String($0) : nil }.joined()) ?? 0
+        let preferredKey = viewModel.getPreferredSource(mediaId: entry.mediaId, episodeNumber: epNum) ?? entry.sourceKey
         let episode = Episode(name: entry.episodeName, url: entry.episodeUrl)
         let source = PlaySource(name: "", sourceKey: preferredKey, episodes: [episode])
         let item = MediaItem(id: entry.mediaId, name: entry.name, cover: entry.cover,

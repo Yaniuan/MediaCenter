@@ -30,7 +30,7 @@ final class SearchViewModel {
             var seen = Set<String>()
 
             await withTaskGroup(of: [MediaItem].self) { group in
-                for provider in providers where provider.isHealthy {
+                for provider in providers {
                     let keyword = query
                     group.addTask {
                         (try? await provider.search(keyword: keyword, page: 1)) ?? []

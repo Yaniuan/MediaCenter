@@ -65,8 +65,27 @@ struct DetailView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(detail.name)
-                                .font(.title).fontWeight(.bold)
+                            HStack {
+                                Text(detail.name)
+                                    .font(.title).fontWeight(.bold)
+                                Spacer()
+                                Button {
+                                    if isFavorite {
+                                        if let fav = favoritesViewModel.favorites.first(where: { $0.mediaId == item.id }) {
+                                            favoritesViewModel.removeFavorite(fav)
+                                        }
+                                    } else {
+                                        favoritesViewModel.addFavorite(item)
+                                    }
+                                    isFavorite.toggle()
+                                } label: {
+                                    Image(systemName: isFavorite ? "heart.fill" : "heart")
+                                        .font(.title2)
+                                        .foregroundStyle(isFavorite ? .red : .secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help(isFavorite ? "取消收藏" : "添加收藏")
+                            }
                             if let year = detail.year {
                                 Text(year).font(.subheadline).foregroundStyle(.secondary)
                             }
@@ -77,24 +96,11 @@ struct DetailView: View {
 
                     Divider()
 
-                    if !detail.sources.isEmpty {
-                        Picker("播放线路", selection: $selectedSourceIndex) {
-                            ForEach(Array(detail.sources.enumerated()), id: \.offset) { index, source in
-                                Text(source.name).tag(index)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    if selectedSourceIndex < detail.sources.count {
-                        let selectedSource = detail.sources[selectedSourceIndex]
-                        EpisodeListView(
-                            source: selectedSource,
-                            item: item,
-                            provider: sourceManager.providers.find(by: selectedSource.sourceKey ?? item.sourceKey),
-                            allSources: detail.sources
-                        )
-                    }
+                    MergedEpisodeListView(
+                        sources: detail.sources,
+                        item: item,
+                        sourceManager: sourceManager
+                    )
                 }
                 .padding()
             } else if detailViewModel.isLoading {
@@ -104,10 +110,12 @@ struct DetailView: View {
                 ContentUnavailableView("加载失败", systemImage: "exclamationmark.triangle", description: Text(error))
             }
         }
-        .task {
+        .task(id: item.id) {
+            guard !item.id.isEmpty, !item.sourceKey.isEmpty else { return }
             await detailViewModel.loadDetail(
                 id: item.id,
                 sourceKey: item.sourceKey,
+                showName: item.name,
                 from: sourceManager.providers
             )
         }
@@ -118,24 +126,6 @@ struct DetailView: View {
             autoSelectLastWatchedSource()
         }
         .navigationTitle(item.name)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    if isFavorite {
-                        if let fav = favoritesViewModel.favorites.first(where: { $0.mediaId == item.id }) {
-                            favoritesViewModel.removeFavorite(fav)
-                        }
-                    } else {
-                        favoritesViewModel.addFavorite(item)
-                    }
-                    isFavorite.toggle()
-                } label: {
-                    Image(systemName: isFavorite ? "heart.fill" : "heart")
-                        .foregroundStyle(isFavorite ? .red : .secondary)
-                }
-                .help(isFavorite ? "取消收藏" : "添加收藏")
-            }
-        }
     }
 
     private func autoSelectLastWatchedSource() {
@@ -156,7 +146,8 @@ struct DetailView: View {
     private func resumeFromHistory(progress: ProgressEntry) {
         // Find the history entry for this show to get episode info
         if let historyEntry = favoritesViewModel.history.first(where: { $0.mediaId == item.id }) {
-            let preferredKey = favoritesViewModel.getPreferredSource(mediaId: item.id) ?? historyEntry.sourceKey
+            let epNum = Int(historyEntry.episodeName.compactMap { $0.isNumber ? String($0) : nil }.joined()) ?? 0
+            let preferredKey = favoritesViewModel.getPreferredSource(mediaId: item.id, episodeNumber: epNum) ?? historyEntry.sourceKey
             let episode = Episode(name: historyEntry.episodeName, url: historyEntry.episodeUrl)
             let source = PlaySource(name: "", sourceKey: preferredKey, episodes: [episode])
             let allSrcs = detailViewModel.detail?.sources ?? []
@@ -191,6 +182,107 @@ struct DetailView: View {
             return String(format: "%d:%02d:%02d", h, m, s)
         }
         return String(format: "%02d:%02d", m, s)
+    }
+}
+
+// MARK: - Merged Episode List (all sources combined)
+
+struct MergedEpisodeListView: View {
+    let sources: [PlaySource]
+    let item: MediaItem
+    let sourceManager: SourceManager
+
+    @Environment(PlayerViewModel.self) private var playerViewModel
+    @Environment(FavoritesViewModel.self) private var favoritesViewModel
+
+    /// Extract clean episode number from raw name, normalized to "第X集"
+    func cleanName(_ raw: String) -> String {
+        // Try to extract number from any pattern
+        let patterns = [#"第\s*(\d+)\s*集"#, #"^\$(\d+)"#, #"EP(\d+)"#, #"#(\d+)"#, #"(\d+)"#]
+        for pat in patterns {
+            if let match = raw.range(of: pat, options: .regularExpression) {
+                var numStr = String(raw[match])
+                numStr = numStr.replacingOccurrences(of: #"[^0-9]"#, with: "", options: .regularExpression)
+                if let n = Int(numStr) {
+                    return "第\(n)集"
+                }
+            }
+        }
+        return raw
+    }
+
+    /// Merged unique episodes across all sources
+    var mergedEpisodes: [(name: String, candidates: [(source: PlaySource, episode: Episode)])] {
+        var map: [String: [(PlaySource, Episode)]] = [:]
+        for src in sources {
+            for ep in src.episodes {
+                let clean = cleanName(ep.name)
+                map[clean, default: []].append((src, ep))
+            }
+        }
+        // Sort by numeric value
+        let sorted = map.sorted { a, b in
+            let na = Int(a.key.replacingOccurrences(of: #"[^0-9]"#, with: "", options: .regularExpression)) ?? 0
+            let nb = Int(b.key.replacingOccurrences(of: #"[^0-9]"#, with: "", options: .regularExpression)) ?? 0
+            return na < nb
+        }
+        return sorted.map { (name: $0.key, candidates: $0.value) }
+    }
+
+    var body: some View {
+        if mergedEpisodes.isEmpty {
+            Text("暂无剧集").font(.caption).foregroundStyle(.secondary)
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                ForEach(mergedEpisodes, id: \.name) { item in
+                    Button {
+                        playWithFallback(name: item.name, candidates: item.candidates)
+                    } label: {
+                        Text(item.name)
+                            .font(.caption)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(.regularMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func playWithFallback(name: String, candidates: [(source: PlaySource, episode: Episode)]) {
+        guard let first = candidates.first else { return }
+        let progress = favoritesViewModel.getProgress(mediaId: item.id)
+
+        // Play IMMEDIATELY with first candidate
+        playerViewModel.play(item: item, source: first.source, episode: first.episode, url: first.episode.url, allSources: sources)
+
+        favoritesViewModel.addHistory(
+            mediaId: item.id, name: item.name, cover: item.cover,
+            episodeName: first.episode.name, episodeUrl: first.episode.url,
+            sourceKey: item.sourceKey,
+            currentTime: progress?.currentTime ?? 0, totalTime: progress?.totalTime ?? 0
+        )
+
+        // Background: try to resolve better URLs from all candidates
+        Task {
+            for (src, ep) in candidates {
+                let key = src.sourceKey ?? ""
+                guard let prov = sourceManager.providers.find(by: key) else { continue }
+                if let resolved = try? await prov.getPlayUrl(episode: ep),
+                   !resolved.isEmpty, resolved != first.episode.url {
+                    await MainActor.run {
+                        playerViewModel.playUrl = resolved
+                        playerViewModel.currentSource = src
+                        playerViewModel.currentEpisode = ep
+                        playerViewModel.currentEpisodeName = ep.name
+                        AppLogger.log("playWithFallback: resolved better URL from \(src.name)")
+                    }
+                    return
+                }
+            }
+        }
     }
 }
 
