@@ -105,6 +105,7 @@ struct ContentView: View {
         .onChange(of: selectedTab) { oldTab, newTab in
             detailStack.removeAll()
             storedTab = newTab.rawValue
+            purgeCursorTrackingAreas()
             // Auto-pause when leaving home tab while playing
             if oldTab == .home && newTab != .home && playerViewModel.isPresentingPlayer {
                 playerViewModel.isPlaying = false
@@ -202,6 +203,16 @@ struct ContentView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.regularMaterial)
+        }
+    }
+
+    private func purgeCursorTrackingAreas() {
+        // WKWebView tracking areas can persist on the window even after WebView is hidden.
+        // Force-clear all cursor rects on the window content view.
+        if let cv = NSApp.keyWindow?.contentView {
+            cv.trackingAreas.forEach { cv.removeTrackingArea($0) }
+            cv.window?.invalidateCursorRects(for: cv)
+            cv.window?.resetCursorRects()
         }
     }
 
