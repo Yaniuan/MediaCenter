@@ -16,43 +16,86 @@ struct MediaView: View {
     @State private var renamingTabID: UUID?
     @State private var renameText: String = ""
     @State private var addressBarTexts: [UUID: String] = [:]
+    @State private var isPlatformBarVisible = true
 
     var body: some View {
         VStack(spacing: 0) {
-                        ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(platformOrder.enumerated()), id: \.element) { idx, p in
-                            Text(p.name)
-                                .font(.caption)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(selectedPlatform == p ? Color.accentColor : Color.secondary.opacity(0.2))
-                                .clipShape(RoundedRectangle(cornerRadius: 7))
-                                .contentShape(Rectangle())
-                                .onTapGesture { selectedPlatform = p }
-                                .contextMenu {
-                                    if idx > 0 {
-                                        Button { withAnimation { platformOrder.swapAt(idx, idx-1); saveOrder() } } label: {
-                                            Label("左移", systemImage: "arrow.left")
+            if isPlatformBarVisible {
+                HStack(spacing: 0) {
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(Array(platformOrder.enumerated()), id: \.element) { idx, p in
+                                    Text(p.name)
+                                        .font(.caption)
+                                        .padding(.horizontal, 10).padding(.vertical, 5)
+                                        .background(selectedPlatform == p ? Color.accentColor : Color.secondary.opacity(0.2))
+                                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { selectedPlatform = p }
+                                        .contextMenu {
+                                            if idx > 0 {
+                                                Button { withAnimation { platformOrder.swapAt(idx, idx-1); saveOrder() } } label: {
+                                                    Label("左移", systemImage: "arrow.left")
+                                                }
+                                            }
+                                            if idx < platformOrder.count - 1 {
+                                                Button { withAnimation { platformOrder.swapAt(idx, idx+1); saveOrder() } } label: {
+                                                    Label("右移", systemImage: "arrow.right")
+                                                }
+                                            }
+                                            Divider()
+                                            Button { withAnimation { platformOrder = MediaPlatform.draggableCases; saveOrder() } } label: {
+                                                Label("恢复默认顺序", systemImage: "arrow.counterclockwise")
+                                            }
                                         }
-                                    }
-                                    if idx < platformOrder.count - 1 {
-                                        Button { withAnimation { platformOrder.swapAt(idx, idx+1); saveOrder() } } label: {
-                                            Label("右移", systemImage: "arrow.right")
-                                        }
-                                    }
-                                    Divider()
-                                    Button { withAnimation { platformOrder = MediaPlatform.draggableCases; saveOrder() } } label: {
-                                        Label("恢复默认顺序", systemImage: "arrow.counterclockwise")
-                                    }
                                 }
+                            }
+                            .padding(.leading, 12).padding(.vertical, 6)
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                }
-            }
 
-            Divider()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isPlatformBarVisible = false
+                        }
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 8)
+                    .help("收起标签栏")
+                }
+
+                Divider()
+            } else {
+                // Restore strip
+                HStack {
+                    Spacer()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isPlatformBarVisible = true
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                            Text(selectedPlatform.name)
+                                .font(.caption2)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain)
+                    .help("展开标签栏")
+                    Spacer()
+                }
+                .background(Color.primary.opacity(0.04))
+
+                Divider()
+            }
 
             if selectedPlatform == .iptv {
                 iptvContent
