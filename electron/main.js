@@ -40,12 +40,40 @@ app.on("activate", () => {
 
 // ========== Source Loading ==========
 async function loadAllSources() {
+  // Try loading from GitHub remote first (allows updating sources without rebuild)
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/sources.json`, {
+      headers: {
+        "Authorization": `Bearer ${GITHUB_TOKEN}`,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      }
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      // GitHub API returns base64 encoded content
+      const decoded = Buffer.from(data.content, "base64").toString();
+      const config = JSON.parse(decoded);
+      sources = config.sources || config;
+      sourcesLoaded = true;
+      console.log(`Loaded ${sources.length} sources from GitHub remote`);
+      return;
+    }
+  } catch (e) {
+    console.log("GitHub remote sources unavailable, using local:", e.message);
+  }
+  
+  // Fallback to local default_sources.json
   try {
     const sourcesPath = path.join(__dirname, "default_sources.json");
     if (fs.existsSync(sourcesPath)) {
       sources = JSON.parse(fs.readFileSync(sourcesPath, "utf-8"));
+      // If local file is an array, use directly; if it has "sources" key, extract
+      if (!Array.isArray(sources) && sources.sources) {
+        sources = sources.sources;
+      }
       sourcesLoaded = true;
-      console.log(`Loaded ${sources.length} sources`);
+      console.log(`Loaded ${sources.length} sources from local file`);
     }
   } catch (e) {
     console.error("Failed to load sources:", e.message);

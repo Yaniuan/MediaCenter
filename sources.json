@@ -1,0 +1,203 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-05-20",
+  "description": "MediaCenter 播放源配置 - 修改后推送到 GitHub，程序自动更新",
+  "sources": [
+    {
+      "name": "49Z｜影视",
+      "api_url": "https://49zyw.com/api.php/provide/vod/?ac=list",
+      "search_url": "https://49zyw.com/api.php/provide/vod/?ac=list?wd={keyword}",
+      "sourceKey": "49Z",
+      "type": "direct"
+    },
+    {
+      "name": "IK",
+      "api_url": "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8",
+      "search_url": "https://ikunzyapi.com/api.php/provide/vod/from/ikm3u8?wd={keyword}",
+      "sourceKey": "IK",
+      "type": "direct"
+    },
+    {
+      "name": "⛱┃可可┃采集",
+      "api_url": "https://kekezy1.com/api.php/provide/vod/?ac=list",
+      "search_url": "https://kekezy1.com/api.php/provide/vod/?ac=list?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "光速资源(切)",
+      "api_url": "https://api.guangsuapi.com/api.php/provide/vod",
+      "search_url": "https://api.guangsuapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "快帆",
+      "api_url": "https://api.kuaifan.tv/api.php/provide/vod",
+      "search_url": "https://api.kuaifan.tv/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "快车｜资源",
+      "api_url": "https://caiji.kczyapi.com/api.php/provide/vod",
+      "search_url": "https://caiji.kczyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "新浪资源(切)",
+      "api_url": "http://api.xinlangapi.com/xinlangapi.php/provide/vod",
+      "search_url": "http://api.xinlangapi.com/xinlangapi.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "暴风",
+      "api_url": "https://bfzyapi.com/api.php/provide/vod",
+      "search_url": "https://bfzyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "极速｜资源",
+      "api_url": "https://jszyapi.com/api.php/provide/vod",
+      "search_url": "https://jszyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "海外看(墙外)",
+      "api_url": "https://haiwaikan.com/api.php/provide/vod",
+      "search_url": "https://haiwaikan.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "电视┃MTV",
+      "api_url": "https://mv.wogg.link/mv/vod",
+      "search_url": "https://mv.wogg.link/mv/vod?wd={keyword}",
+      "sourceKey": "MTV",
+      "type": "direct"
+    },
+    {
+      "name": "索尼｜资源",
+      "api_url": "https://suoniapi.com/api.php/provide/vod",
+      "search_url": "https://suoniapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "红牛｜资源",
+      "api_url": "https://www.hongniuzy2.com/api.php/provide/vod",
+      "search_url": "https://www.hongniuzy2.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "量子",
+      "api_url": "https://cj.lziapi.com/api.php/provide/vod/at/xml",
+      "search_url": "https://cj.lziapi.com/api.php/provide/vod/at/xml?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "闪电资源(切)",
+      "api_url": "http://sdzyapi.com/api.php/provide/vod",
+      "search_url": "http://sdzyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "非凡",
+      "api_url": "http://cj.ffzyapi.com/api.php/provide/vod/at/xml",
+      "search_url": "http://cj.ffzyapi.com/api.php/provide/vod/at/xml?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "️天堂┃采集",
+      "api_url": "http://caiji.dyttzyapi.com/api.php/provide/vod/from/dyttm3u8/at/m3u8",
+      "search_url": "http://caiji.dyttzyapi.com/api.php/provide/vod/from/dyttm3u8/at/m3u8?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🌪️暴风影音",
+      "api_url": "https://app.bfzyapi.com/api.php/provide/vod",
+      "search_url": "https://app.bfzyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🎏百度┃采集",
+      "api_url": "https://api.apibdzy.com/api.php/provide/vod/?ac=list",
+      "search_url": "https://api.apibdzy.com/api.php/provide/vod/?ac=list?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🐯┃奇虎┃采集",
+      "api_url": "https://caiji.qhzyapi.com/api.php/provide/vod",
+      "search_url": "https://caiji.qhzyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🐯虎牙采集",
+      "api_url": "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8",
+      "search_url": "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "👒┃小胡┃资源┃",
+      "api_url": "http://c.小胡.icu/api.php/provide/vod",
+      "search_url": "http://c.小胡.icu/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🕹️淘片┃采集",
+      "api_url": "https://taopianapi.com/cjapi/mc/vod/json.html",
+      "search_url": "https://taopianapi.com/cjapi/mc/vod/json.html?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🛰️飞速┃采集",
+      "api_url": "https://www.feisuzyapi.com/api.php/provide/vod/?ac=list",
+      "search_url": "https://www.feisuzyapi.com/api.php/provide/vod/?ac=list?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🥑┃量子┃资源",
+      "api_url": "https://lzizy1.com/api.php/provide/vod",
+      "search_url": "https://lzizy1.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🥗┃非凡┃资源",
+      "api_url": "http://ffzy1.tv/api.php/provide/vod",
+      "search_url": "http://ffzy1.tv/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🦁┃四九┃资源",
+      "api_url": "https://49zy1.com/api.php/provide/vod/?ac=list",
+      "search_url": "https://49zy1.com/api.php/provide/vod/?ac=list?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    },
+    {
+      "name": "🦊火狐采集",
+      "api_url": "https://hhzyapi.com/api.php/provide/vod",
+      "search_url": "https://hhzyapi.com/api.php/provide/vod?wd={keyword}",
+      "sourceKey": "",
+      "type": "direct"
+    }
+  ]
+}
