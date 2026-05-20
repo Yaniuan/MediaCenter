@@ -21,7 +21,6 @@ struct PlayerControlsView: View {
                     }
                 }
                 .tint(.orange)
-                        .onChange(of: player.volume) { _, v in player.setVolume(v) }
 
                 HStack {
                     Text(formatTime(player.currentTime))

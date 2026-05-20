@@ -20,6 +20,15 @@ struct MediaCenterApp: App {
     @State private var messagesViewModel = MessagesViewModel()
     @State private var persistentWebViewManager = PersistentWebViewManager()
 
+    init() {
+        // Register defaults so PlayerViewModel reads correct values before SettingsView appears
+        UserDefaults.standard.register(defaults: [
+            "playbackVolume": 0.8,
+            "playbackRate": 1.0,
+            "maxHistoryCount": 100,
+        ])
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

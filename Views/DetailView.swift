@@ -108,10 +108,15 @@ struct DetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = detailViewModel.errorMessage {
                 ContentUnavailableView("加载失败", systemImage: "exclamationmark.triangle", description: Text(error))
+            } else {
+                ProgressView("加载详情...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: item.id) {
-            guard !item.id.isEmpty, !item.sourceKey.isEmpty else { return }
+            guard !item.id.isEmpty else { return }
+            // Update favorite status when item changes
+            isFavorite = favoritesViewModel.favorites.contains { $0.mediaId == item.id }
             await detailViewModel.loadDetail(
                 id: item.id,
                 sourceKey: item.sourceKey,

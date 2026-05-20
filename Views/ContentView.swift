@@ -32,30 +32,30 @@ struct ContentView: View {
                 ZStack {
                     // MediaView (always alive for persistent webviews)
                     MediaView()
-                        .opacity(selectedTab == .media && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .media && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
+                        .opacity(selectedTab == .media && detailStack.isEmpty ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .media && detailStack.isEmpty)
 
                     // Home/Favorites/History/Sources/Settings - each toggles independently
                     HomeView()
                         .opacity(selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
                         .allowsHitTesting(selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
                     FavoritesView()
-                        .opacity(selectedTab == .favorites && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .favorites && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
+                        .opacity(selectedTab == .favorites && detailStack.isEmpty ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .favorites && detailStack.isEmpty)
                     HistoryView()
-                        .opacity(selectedTab == .history && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .history && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
+                        .opacity(selectedTab == .history && detailStack.isEmpty ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .history && detailStack.isEmpty)
                     SourceManagerView()
-                        .opacity(selectedTab == .sources && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .sources && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
+                        .opacity(selectedTab == .sources && detailStack.isEmpty ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .sources && detailStack.isEmpty)
                     SettingsView()
-                        .opacity(selectedTab == .settings && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .settings && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
+                        .opacity(selectedTab == .settings && detailStack.isEmpty ? 1 : 0)
+                        .allowsHitTesting(selectedTab == .settings && detailStack.isEmpty)
 
-                    // Player (always present)
+                    // Player: fullscreen when on home tab; hidden (but audio continues) when on other tabs
                     PlayerView()
-                        .opacity(playerViewModel.isPresentingPlayer ? 1 : 0)
-                        .allowsHitTesting(playerViewModel.isPresentingPlayer)
+                        .opacity(playerViewModel.isPresentingPlayer && selectedTab == .home ? 1 : 0)
+                        .allowsHitTesting(playerViewModel.isPresentingPlayer && selectedTab == .home)
 
                     // Detail - hidden when player is active
                     DetailView(item: detailStack.last ?? MediaItem(id: "", name: "", cover: "", year: nil, area: nil, type: nil, sourceKey: "", remarks: nil))
@@ -63,16 +63,44 @@ struct ContentView: View {
                         .allowsHitTesting(!detailStack.isEmpty && !playerViewModel.isPresentingPlayer)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Floating "return to player" button when playing on other tabs
+                .overlay(alignment: .bottomTrailing) {
+                    if playerViewModel.isPresentingPlayer && selectedTab != .home {
+                        Button {
+                            selectedTab = .home
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "play.fill")
+                                Text("回到播放器")
+                            }
+                            .font(.callout)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Capsule())
+                            .shadow(radius: 8)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(16)
+                    }
+                }
             }
         }
         .frame(minWidth: 900, idealWidth: 1200, minHeight: 600, idealHeight: 820)
         .preferredColorScheme(.dark)
         .overlay { MessagesPanel(isPresented: $showMessages) }
         .onAppear { restoreTab() }
-        .onChange(of: selectedTab) { _, _ in
-            if playerViewModel.isPresentingPlayer && selectedTab != .home { playerViewModel.stop() }
+        .onChange(of: selectedTab) { oldTab, newTab in
             detailStack.removeAll()
-            storedTab = selectedTab.rawValue
+            storedTab = newTab.rawValue
+            // Auto-pause when leaving home tab while playing
+            if oldTab == .home && newTab != .home && playerViewModel.isPresentingPlayer {
+                playerViewModel.isPlaying = false
+            }
+            // Auto-resume when returning to home if was playing
+            if oldTab != .home && newTab == .home && playerViewModel.isPresentingPlayer {
+                playerViewModel.isPlaying = true
+            }
         }
         .onChange(of: selectedTab) { _, newTab in
             // Reload data when switching to these tabs
