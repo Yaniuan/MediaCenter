@@ -48,20 +48,39 @@ struct MediaCenterApp: App {
     }
 }
 
-/// Utility to clear stuck NSTrackingAreas on the window content view
+/// Clears stuck tracking areas and adds a fallback arrow-cursor tracking area
 enum CursorFix {
+    static var hasPatched = false
+
     static func purge() {
-        guard let cv = NSApp.keyWindow?.contentView else { return }
-        let before = cv.trackingAreas.count
-        cv.trackingAreas.forEach { cv.removeTrackingArea($0) }
-        // Re-add a single tracking area for basic mouse events
+        guard let cv = NSApp.keyWindow?.contentView, !hasPatched else { return }
+        hasPatched = true
+
+        // Add an invisible subview with cursorUpdate handler as fallback.
+        // Child views' NSTrackingAreas take precedence via hit-testing order.
+        let handler = CursorHandler.shared
+        handler.frame = cv.bounds
+        cv.addSubview(handler, positioned: .below, relativeTo: nil)  // bottom: child cursors win
+
         let area = NSTrackingArea(
             rect: cv.bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
-            owner: cv,
+            options: [.cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: handler,
             userInfo: nil
         )
-        cv.addTrackingArea(area)
-        AppLogger.log("CursorFix: purged \(before) tracking areas, re-added 1")
+        handler.addTrackingArea(area)
+        AppLogger.log("CursorFix: added fallback arrow-cursor handler")
+    }
+}
+
+final class CursorHandler: NSView {
+    static let shared = CursorHandler(frame: .zero)
+
+    override func cursorUpdate(with event: NSEvent) {
+        NSCursor.arrow.set()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil  // transparent to mouse events
     }
 }
