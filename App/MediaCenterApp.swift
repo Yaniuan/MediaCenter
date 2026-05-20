@@ -8,6 +8,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// NSView subclass that ensures default arrow cursor for areas without explicit cursor rects
+final class ContentHostView: NSView {
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        // Add arrow cursor as fallback for the entire view area
+        // Subviews with explicit cursor rects (e.g., WKWebView links, buttons) will override this
+        addCursorRect(bounds, cursor: .arrow)
+    }
+}
+
+/// Wraps SwiftUI content in a custom NSView with default arrow cursor
+struct ContentHost: NSViewRepresentable {
+    func makeNSView(context: Context) -> ContentHostView { ContentHostView() }
+
+    func updateNSView(_ nsView: ContentHostView, context: Context) {
+        nsView.window?.invalidateCursorRects(for: nsView)
+    }
+}
+
 @main
 struct MediaCenterApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -21,7 +40,6 @@ struct MediaCenterApp: App {
     @State private var persistentWebViewManager = PersistentWebViewManager()
 
     init() {
-        // Register defaults so PlayerViewModel reads correct values before SettingsView appears
         UserDefaults.standard.register(defaults: [
             "playbackVolume": 0.8,
             "playbackRate": 1.0,
@@ -31,15 +49,19 @@ struct MediaCenterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(sourceManager)
-                .environment(homeViewModel)
-                .environment(searchViewModel)
-                .environment(playerViewModel)
-                .environment(favoritesViewModel)
-                .environment(detailViewModel)
-                .environment(messagesViewModel)
-                .environment(persistentWebViewManager)
+            ContentHost()
+                .ignoresSafeArea()
+                .overlay {
+                    ContentView()
+                        .environment(sourceManager)
+                        .environment(homeViewModel)
+                        .environment(searchViewModel)
+                        .environment(playerViewModel)
+                        .environment(favoritesViewModel)
+                        .environment(detailViewModel)
+                        .environment(messagesViewModel)
+                        .environment(persistentWebViewManager)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
