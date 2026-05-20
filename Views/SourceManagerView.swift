@@ -81,6 +81,13 @@ struct SourceManagerView: View {
                                         .background(Color.green.opacity(0.2))
                                         .foregroundStyle(.green)
                                         .clipShape(Capsule())
+                                } else if origin == "manual" {
+                                    Text("手动")
+                                        .font(.system(size: 9))
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color.orange.opacity(0.2))
+                                        .foregroundStyle(.orange)
+                                        .clipShape(Capsule())
                                 }
                             }
                             Text(provider.sourceKey).font(.caption).foregroundStyle(.secondary)

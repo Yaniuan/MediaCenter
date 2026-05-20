@@ -201,6 +201,7 @@ final class SourceManager {
         AppLogger.log("SourceManager.addSource: \(sourceURL)")
         defer { isLoading = false }
 
+        // 1. Try TVBox config parser
         do {
             let config = try await parser.parseConfig(from: sourceURL)
             let before = providers.count
@@ -227,10 +228,53 @@ final class SourceManager {
 
             loadStatus = added > 0 ? "✅ +\(added)" : "⏭️"
             isReady = !providers.isEmpty
+            return
         } catch {
-            loadStatus = "❌"
-            AppLogger.log("SourceManager ERROR (\(sourceURL.prefix(50))): \(error.localizedDescription)")
+            AppLogger.log("TVBox parser failed, trying as direct API: \(error.localizedDescription)")
         }
+
+        // 2. Fallback: treat as direct HTTP API source
+        let key = sourceURL
+            .replacingOccurrences(of: "https://", with: "")
+            .replacingOccurrences(of: "http://", with: "")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ".", with: "_")
+            .prefix(30)
+        let keyStr = String(key)
+
+        guard !providers.contains(where: { $0.sourceKey == keyStr }) else {
+            loadStatus = "⏭️"
+            return
+        }
+
+        // Build search URL from the base API URL
+        let baseURL = sourceURL.hasSuffix("/") ? String(sourceURL.dropLast()) : sourceURL
+        var searchURL: String
+        if sourceURL.contains("{keyword}") || sourceURL.contains("?wd=") {
+            searchURL = sourceURL
+                .replacingOccurrences(of: "?wd={keyword}", with: "")
+                .replacingOccurrences(of: "{keyword}", with: "")
+            if !searchURL.contains("?wd=") {
+                searchURL = searchURL + "?wd={keyword}"
+            }
+        } else {
+            searchURL = baseURL + "?wd={keyword}"
+        }
+
+        let provider = SimpleRemoteProvider(
+            key: keyStr,
+            name: "自定义: \(keyStr)",
+            apiURL: baseURL,
+            searchURL: searchURL
+        )
+        providers.append(provider)
+        providerOrigins[keyStr] = "manual"
+        loadStatus = "✅ +1"
+        isReady = true
+        AppLogger.log("Added as direct API: \(keyStr)")
+
+        var urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
+        if !urls.contains(sourceURL) { urls.append(sourceURL); UserDefaults.standard.set(urls, forKey: userDefaultsKey) }
     }
 
     /// Collects working parser URLs from all configs
