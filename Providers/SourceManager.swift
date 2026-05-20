@@ -14,6 +14,11 @@ final class SourceManager {
     var totalSitesFound = 0
     var directSitesFound = 0
 
+    /// Remote source passport protection
+    var isRemoteUnlocked = false
+    private let passportDefaultsKey = "remotePassportHash"
+    private let remoteUnlockedKey = "remoteUnlocked"
+
     private let parser = TVBoxConfigParser()
     private let userDefaultsKey = "sourceConfigURLs"
 
@@ -268,8 +273,16 @@ final class SourceManager {
                 await self.loadSavedSources()
             }
         } else {
-            // First launch: full load
+            // First launch: full load (local only until passport verified)
             Task { await self.loadSavedSources() }
+        }
+
+        // Auto-verify passport in background if previously saved
+        if UserDefaults.standard.bool(forKey: remoteUnlockedKey) || UserDefaults.standard.string(forKey: passportDefaultsKey) != nil {
+            Task.detached { [weak self] in
+                guard let self else { return }
+                await self.autoVerifyPassport()
+            }
         }
     }
 
@@ -410,8 +423,111 @@ final class SourceManager {
     }
 
     /// Load ALL configs IN PARALLEL, merge providers
-        /// Load JSON sources and TVBox config URLs from GitHub remote (sources.json)
+    // MARK: - Remote Passport Verification
+
+    /// Fetch passport file from GitHub and verify user input
+    func verifyPassport(_ input: String) async -> Bool {
+        guard !input.isEmpty else { return false }
+
+        let repo = "YikR/MediaCenter"
+        guard let token = Secrets.gitHubToken else {
+            AppLogger.log("Passport verify: no GitHub token")
+            return false
+        }
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/contents/passport") else { return false }
+
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+                AppLogger.log("Passport fetch failed: HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)")
+                return false
+            }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let contentStr = json["content"] as? String,
+                  let decoded = Data(base64Encoded: contentStr.filter { !$0.isNewline }),
+                  let fileContent = String(data: decoded, encoding: .utf8) else {
+                AppLogger.log("Passport decode failed")
+                return false
+            }
+
+            let expected = fileContent.trimmingCharacters(in: .whitespacesAndNewlines)
+            let given = input.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if given == expected {
+                let hash = String(expected.hashValue)
+                UserDefaults.standard.set(hash, forKey: passportDefaultsKey)
+                UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
+                isRemoteUnlocked = true
+                AppLogger.log("Passport verified OK, unlocking remote sources")
+                await reloadAllSources()
+                return true
+            } else {
+                AppLogger.log("Passport mismatch: expected len=\(expected.count) got len=\(given.count)")
+                return false
+            }
+        } catch {
+            AppLogger.log("Passport verify error: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Auto-verify saved passport on startup (background, non-blocking)
+    func autoVerifyPassport() async {
+        let savedHash = UserDefaults.standard.string(forKey: passportDefaultsKey)
+        let wasUnlocked = UserDefaults.standard.bool(forKey: remoteUnlockedKey)
+        guard savedHash != nil || wasUnlocked else {
+            AppLogger.log("autoVerifyPassport: no saved passport, remote locked")
+            return
+        }
+
+        let repo = "YikR/MediaCenter"
+        guard let token = Secrets.gitHubToken,
+              let url = URL(string: "https://api.github.com/repos/\(repo)/contents/passport") else { return }
+
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let contentStr = json["content"] as? String,
+                  let decoded = Data(base64Encoded: contentStr.filter { !$0.isNewline }),
+                  let fileContent = String(data: decoded, encoding: .utf8) else { return }
+
+            let currentPassport = fileContent.trimmingCharacters(in: .whitespacesAndNewlines)
+            let currentHash = String(currentPassport.hashValue)
+
+            if currentHash == savedHash || wasUnlocked {
+                isRemoteUnlocked = true
+                UserDefaults.standard.set(currentHash, forKey: passportDefaultsKey)
+                UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
+                AppLogger.log("autoVerifyPassport: remote unlocked")
+                await reloadAllSources()
+            } else {
+                AppLogger.log("autoVerifyPassport: passport changed, clearing saved")
+                UserDefaults.standard.removeObject(forKey: passportDefaultsKey)
+                UserDefaults.standard.removeObject(forKey: remoteUnlockedKey)
+                isRemoteUnlocked = false
+            }
+        } catch {
+            AppLogger.log("autoVerifyPassport error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Load JSON sources and TVBox config URLs from GitHub remote (sources.json)
     private func loadGitHubRemoteSources() async {
+        guard isRemoteUnlocked else {
+            AppLogger.log("loadGitHubRemoteSources: remote locked, skipping")
+            return
+        }
         let repo = "YikR/MediaCenter"
         guard let token = Secrets.gitHubToken else { return }
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/contents/sources.json") else { return }

@@ -3,6 +3,10 @@ import SwiftUI
 struct SourceManagerView: View {
     @Environment(SourceManager.self) private var sourceManager
     @State private var settingsViewModel = SourceSettingsViewModel()
+    @State private var showPassportSheet = false
+    @State private var passportInput = ""
+    @State private var passportError: String?
+    @State private var isVerifying = false
 
     var body: some View {
         @Bindable var vm = settingsViewModel
@@ -29,6 +33,24 @@ struct SourceManagerView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.bordered)
+                .disabled(sourceManager.isLoading)
+
+                Button {
+                    if sourceManager.isRemoteUnlocked {
+                        Task { await sourceManager.reloadAllSources() }
+                    } else {
+                        passportInput = ""
+                        passportError = nil
+                        showPassportSheet = true
+                    }
+                } label: {
+                    Label(
+                        sourceManager.isRemoteUnlocked ? "已同步" : "远程同步",
+                        systemImage: sourceManager.isRemoteUnlocked ? "lock.open.fill" : "lock.fill"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .tint(sourceManager.isRemoteUnlocked ? .green : .orange)
                 .disabled(sourceManager.isLoading)
             }
             .padding(.horizontal, 16)
@@ -125,6 +147,54 @@ struct SourceManagerView: View {
                     )
                 }
             }
+        }
+        .sheet(isPresented: $showPassportSheet) {
+            VStack(spacing: 16) {
+                Text("请输入远程源密码")
+                    .font(.headline)
+
+                SecureField("密码", text: $passportInput)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 250)
+
+                if let error = passportError {
+                    Text(error)
+                        .foregroundStyle(.red)
+                        .font(.caption)
+                }
+
+                HStack(spacing: 12) {
+                    Button("取消") {
+                        showPassportSheet = false
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        Task {
+                            isVerifying = true
+                            passportError = nil
+                            let ok = await sourceManager.verifyPassport(passportInput)
+                            isVerifying = false
+                            if ok {
+                                showPassportSheet = false
+                            } else {
+                                passportError = "密码错误，请重试"
+                            }
+                        }
+                    } label: {
+                        Label("验证", systemImage: "checkmark")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                    .disabled(passportInput.isEmpty || isVerifying)
+                }
+
+                if isVerifying {
+                    ProgressView("验证中...")
+                }
+            }
+            .padding(24)
+            .frame(width: 320)
         }
     }
 }
