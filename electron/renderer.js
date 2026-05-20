@@ -186,7 +186,10 @@ async function searchMedia(query) {
         const name = item.name || item.title || item.vod_name || "未知";
         const info = item.remarks || item.type || item.vod_remarks || "";
         const id = item.vod_id || item.id || "id-" + i;
-        return `<div class="result-card" data-id="${id}" data-name="${escapeHTML(name)}" data-info="${escapeHTML(info)}" data-idx="${i}">
+        const pic = item.pic || "";
+        const picHtml = pic ? `<img src="${pic}" onerror="this.style.display='none'" style="width:100%;height:120px;object-fit:cover;border-radius:4px;margin-bottom:6px;">` : "";
+        return `<div class="result-card" data-id="${id}" data-name="${escapeHTML(name)}" data-info="${escapeHTML(info)}" data-pic="${escapeHTML(pic)}" data-idx="${i}">
+          ${picHtml}
           <div class="card-title">${name}</div>
           <div class="card-info">${info}</div>
         </div>`;

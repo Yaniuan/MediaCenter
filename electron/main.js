@@ -97,6 +97,7 @@ ipcMain.handle("search-media", async (_, query) => {
               name,
               vod_id: id,
               remarks: item.vod_remarks || item.remarks || item.type || "",
+              pic: item.vod_pic || item.pic || item.img || "",
               sourceKey: src.name || src.api_url,
               source: src
             });
@@ -108,7 +109,7 @@ ipcMain.handle("search-media", async (_, query) => {
         if (nameMatches) {
           nameMatches.slice(0, 10).forEach(m => {
             const name = m.replace(/^[^:"]*["\s:]+/, "").replace(/["\\]/g, "").trim();
-            if (name && name.length > 1) results.push({ name, vod_id: "", remarks: "", sourceKey: src.name });
+            if (name && name.length > 1) results.push({ name, vod_id: "", remarks: "", pic: "", sourceKey: src.name });
           });
         }
       }
