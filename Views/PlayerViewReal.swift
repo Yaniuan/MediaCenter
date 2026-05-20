@@ -125,6 +125,24 @@ struct PlayerView: View {
             viewModel.togglePlayPause()
             return .handled
         }
+        .onKeyPress(.rightArrow) {
+            let newTime = min(viewModel.currentTime + 10, viewModel.totalTime)
+            viewModel.seek(to: newTime)
+            return .handled
+        }
+        .onKeyPress(.leftArrow) {
+            let newTime = max(viewModel.currentTime - 10, 0)
+            viewModel.seek(to: newTime)
+            return .handled
+        }
+        .onKeyPress(.upArrow) {
+            viewModel.setVolume(min(viewModel.volume + 0.05, 1.0))
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            viewModel.setVolume(max(viewModel.volume - 0.05, 0.0))
+            return .handled
+        }
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.3)) {
                 viewModel.toggleControls()
