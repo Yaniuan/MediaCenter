@@ -305,7 +305,7 @@ final class SourceManager {
 
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let contentStr = json["content"] as? String,
-                  let decoded = Data(base64Encoded: contentStr.replacingOccurrences(of: "\\n", with: "")),
+                  let decoded = Data(base64Encoded: contentStr.filter { !$0.isNewline }),
                   let config = try JSONSerialization.jsonObject(with: decoded) as? [String: Any] else { return }
 
             // 1. Load direct HTTP API sources
@@ -345,7 +345,6 @@ final class SourceManager {
             AppLogger.log("GitHub remote sources failed: \(error.localizedDescription)")
         }
     }
-
     private func loadSavedSources() async {
         // Load GitHub remote sources first
         await loadGitHubRemoteSources()
