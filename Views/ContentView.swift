@@ -34,39 +34,28 @@ struct ContentView: View {
                 headerBar
                 Rectangle().fill(.quaternary).frame(height: 1)
 
-                // Content - all views always in tree to prevent window resize
+                // Content - conditional rendering to avoid ZStack cursor issues on macOS
                 ZStack {
-                    // MediaView (always alive for persistent webviews)
-                    MediaView()
-                        .opacity(selectedTab == .media && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .media && detailStack.isEmpty)
-
-                    // Home/Favorites/History/Sources/Settings - each toggles independently
-                    HomeView()
-                        .opacity(selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty)
-                    FavoritesView()
-                        .opacity(selectedTab == .favorites && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .favorites && detailStack.isEmpty)
-                    HistoryView()
-                        .opacity(selectedTab == .history && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .history && detailStack.isEmpty)
-                    SourceManagerView()
-                        .opacity(selectedTab == .sources && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .sources && detailStack.isEmpty)
-                    SettingsView()
-                        .opacity(selectedTab == .settings && detailStack.isEmpty ? 1 : 0)
-                        .allowsHitTesting(selectedTab == .settings && detailStack.isEmpty)
-
-                    // Player: fullscreen when on home tab; hidden (but audio continues) when on other tabs
-                    PlayerView()
-                        .opacity(playerViewModel.isPresentingPlayer && selectedTab == .home ? 1 : 0)
-                        .allowsHitTesting(playerViewModel.isPresentingPlayer && selectedTab == .home)
-
-                    // Detail - hidden when player is active
-                    DetailView(item: detailStack.last ?? MediaItem(id: "", name: "", cover: "", year: nil, area: nil, type: nil, sourceKey: "", remarks: nil))
-                        .opacity(detailStack.isEmpty || playerViewModel.isPresentingPlayer ? 0 : 1)
-                        .allowsHitTesting(!detailStack.isEmpty && !playerViewModel.isPresentingPlayer)
+                    if selectedTab == .media && detailStack.isEmpty {
+                        MediaView()
+                    } else if selectedTab == .home && !playerViewModel.isPresentingPlayer && detailStack.isEmpty {
+                        HomeView()
+                    } else if selectedTab == .favorites && detailStack.isEmpty {
+                        FavoritesView()
+                    } else if selectedTab == .history && detailStack.isEmpty {
+                        HistoryView()
+                    } else if selectedTab == .sources && detailStack.isEmpty {
+                        SourceManagerView()
+                    } else if selectedTab == .settings && detailStack.isEmpty {
+                        SettingsView()
+                    } else if playerViewModel.isPresentingPlayer && selectedTab == .home {
+                        PlayerView()
+                    } else if !detailStack.isEmpty && !playerViewModel.isPresentingPlayer {
+                        DetailView(item: detailStack.last ?? MediaItem(id: "", name: "", cover: "", year: nil, area: nil, type: nil, sourceKey: "", remarks: nil))
+                    } else {
+                        // Fallback stable placeholder to prevent window resize
+                        Color.clear
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Floating "return to player" button when playing on other tabs
