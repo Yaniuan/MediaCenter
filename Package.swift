@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MediaCenter",
+    defaultLocalization: "en",
     platforms: [
         .macOS(.v14)
     ],
@@ -16,7 +17,7 @@ let package = Package(
                 .product(name: "SwiftSoup", package: "SwiftSoup")
             ],
             path: ".",
-            exclude: ["Scripts"],
+            exclude: ["Scripts", "electron"],
             sources: [
                 "App",
                 "Models",
