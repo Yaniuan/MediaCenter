@@ -115,6 +115,17 @@ struct PersistentSingleWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
+        // CSS injection to fix cursor / data-detector issues on macOS
+        let css = """
+        * { cursor: auto !important; }
+        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
+            cursor: pointer !important;
+        }
+        """
+        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
+        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.addUserScript(script)
+
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -180,6 +191,17 @@ struct PersistentMultiTabWebView: NSViewRepresentable {
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
+
+        // CSS injection to fix cursor / data-detector issues on macOS
+        let css = """
+        * { cursor: auto !important; }
+        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
+            cursor: pointer !important;
+        }
+        """
+        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
+        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.addUserScript(script)
 
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator

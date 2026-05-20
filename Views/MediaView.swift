@@ -458,6 +458,17 @@ struct DouyinWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
+        // CSS injection to fix cursor / data-detector issues on macOS
+        let css = """
+        * { cursor: auto !important; }
+        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
+            cursor: pointer !important;
+        }
+        """
+        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
+        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.addUserScript(script)
+
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -507,6 +518,17 @@ struct PlatformWebView: NSViewRepresentable {
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
 
+        // CSS injection to fix cursor / data-detector issues on macOS
+        let css = """
+        * { cursor: auto !important; }
+        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
+            cursor: pointer !important;
+        }
+        """
+        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
+        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.addUserScript(script)
+
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -552,6 +574,18 @@ struct WebView: NSViewRepresentable {
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
         config.defaultWebpagePreferences = prefs
+
+        // CSS injection to fix cursor / data-detector issues on macOS
+        let css = """
+        * { cursor: auto !important; }
+        a, a *, button, input[type=submit], [role=button], [onclick], summary, select, label[for] {
+            cursor: pointer !important;
+        }
+        """
+        let js = "var s=document.createElement('style');s.textContent=`\(css)`;document.head.appendChild(s);"
+        let script = WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.addUserScript(script)
+
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -568,17 +602,34 @@ struct WebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let navURL = navigationAction.request.url else { decisionHandler(.cancel); return }
-            if ["http","https","about","data"].contains(navURL.scheme?.lowercased() ?? "") {
+            let scheme = navURL.scheme?.lowercased() ?? ""
+            if ["http", "https", "about", "data", "blob", "file"].contains(scheme) {
                 if navigationAction.navigationType == .linkActivated {
                     decisionHandler(.cancel); webView.load(URLRequest(url: navURL)); return
                 }
                 decisionHandler(.allow); return
+            }
+            if scheme != "" && scheme != "javascript" {
+                NSWorkspace.shared.open(navURL)
             }
             decisionHandler(.cancel)
         }
         func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
                      for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
             if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
+        }
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            completionHandler()
+        }
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            completionHandler(true)
+        }
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            completionHandler(defaultText)
         }
     }
 }
