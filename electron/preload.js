@@ -8,7 +8,9 @@ contextBridge.exposeInMainWorld("mediaCenter", {
     ipcRenderer.on("platform-changed", (_, platform) => callback(platform));
   },
   getSources: () => ipcRenderer.invoke("get-sources"),
-  searchMedia: (query, source) => ipcRenderer.invoke("search-media", query, source),
+  searchMedia: (query) => ipcRenderer.invoke("search-media", query),
+  getEpisodes: (name, mediaId) => ipcRenderer.invoke("get-episodes", name, mediaId),
+  getPlayUrl: (mediaId, episodeName, sourceKey) => ipcRenderer.invoke("get-play-url", mediaId, episodeName, sourceKey),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   getFavorites: () => ipcRenderer.invoke("get-favorites"),
   addFavorite: (item) => ipcRenderer.send("add-favorite", item),

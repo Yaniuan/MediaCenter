@@ -3,6 +3,8 @@ const path = require("path");
 const fs = require("fs");
 
 let mainWindow;
+let sources = [];
+let sourcesLoaded = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -19,12 +21,14 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
     },
   });
-
   mainWindow.loadFile("index.html");
   mainWindow.removeMenu();
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(async () => {
+  await loadAllSources();
+  createWindow();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
@@ -34,86 +38,223 @@ app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
 
-// ========== IPC Handlers ==========
+// ========== Source Loading ==========
+async function loadAllSources() {
+  try {
+    const sourcesPath = path.join(__dirname, "default_sources.json");
+    if (fs.existsSync(sourcesPath)) {
+      sources = JSON.parse(fs.readFileSync(sourcesPath, "utf-8"));
+      sourcesLoaded = true;
+      console.log(`Loaded ${sources.length} sources`);
+    }
+  } catch (e) {
+    console.error("Failed to load sources:", e.message);
+  }
+}
 
+async function fetchWithRetry(url, timeout = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const resp = await fetch(url, { 
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      signal: controller.signal,
+    });
+    return resp;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ========== IPC Handlers ==========
 ipcMain.handle("open-external", async (_, url) => {
   await shell.openExternal(url);
 });
 
 ipcMain.handle("get-sources", async () => {
-  try {
-    const m3uPath = path.join(__dirname, "list.m3u");
-    if (fs.existsSync(m3uPath)) {
-      const content = fs.readFileSync(m3uPath, "utf-8");
-      const channels = [];
-      const lines = content.split("\n");
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (line.startsWith("#EXTINF:")) {
-          const nameMatch = line.match(/,([^,]+)$/);
-          const name = nameMatch ? nameMatch[1].trim() : "Unknown";
-          const nextLine = lines[i + 1]?.trim();
-          if (nextLine && nextLine.startsWith("http")) {
-            channels.push({ name, url: nextLine });
+  if (!sourcesLoaded) await loadAllSources();
+  return sources;
+});
+
+ipcMain.handle("search-media", async (_, query) => {
+  if (!sourcesLoaded) await loadAllSources();
+  const results = [];
+  
+  const promises = sources.map(async (src) => {
+    try {
+      const searchUrl = (src.search_url || src.api_url + "?wd={keyword}").replace("{keyword}", encodeURIComponent(query));
+      const resp = await fetchWithRetry(searchUrl, 6000);
+      if (!resp.ok) return;
+      const text = await resp.text();
+      try {
+        const json = JSON.parse(text);
+        const items = json.list || json.data || json.results || json.videos || json.vod_list || [];
+        items.slice(0, 15).forEach(item => {
+          const name = item.vod_name || item.name || item.title || "";
+          const id = item.vod_id || item.id || "";
+          if (name) {
+            results.push({
+              name,
+              vod_id: id,
+              remarks: item.vod_remarks || item.remarks || item.type || "",
+              sourceKey: src.name || src.api_url,
+              source: src
+            });
           }
+        });
+      } catch {
+        // Not JSON, try simple extraction
+        const nameMatches = text.match(/vod_name["\s:]+([^"]+)/gi);
+        if (nameMatches) {
+          nameMatches.slice(0, 10).forEach(m => {
+            const name = m.replace(/^[^:"]*["\s:]+/, "").replace(/["\\]/g, "").trim();
+            if (name && name.length > 1) results.push({ name, vod_id: "", remarks: "", sourceKey: src.name });
+          });
         }
       }
-      return channels;
+    } catch (e) {
+      // Source failed, continue to next
     }
-  } catch (e) {}
-  return [];
+  });
+
+  await Promise.all(promises);
+  
+  // Deduplicate by name
+  const seen = new Set();
+  return results.filter(r => {
+    const key = r.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 });
 
-ipcMain.handle("search-media", async (_, query, source) => {
-  try {
-    // Try to search from default sources
-    const sourcesPath = path.join(__dirname, "default_sources.json");
-    if (fs.existsSync(sourcesPath)) {
-      const sources = JSON.parse(fs.readFileSync(sourcesPath, "utf-8"));
-      const results = [];
-      for (const src of sources.slice(0, 3)) {
-        try {
-          const searchUrl = src.search_url.replace("{keyword}", encodeURIComponent(query));
-          const resp = await fetch(searchUrl, { 
-            headers: { "User-Agent": "Mozilla/5.0" },
-            signal: AbortSignal.timeout(5000),
-          });
-          if (resp.ok) {
-            const text = await resp.text();
-            // Simple JSON parsing
-            try {
-              const json = JSON.parse(text);
-              const items = json.list || json.data || json.results || json.videos || [];
-              items.slice(0, 10).forEach(item => {
-                results.push({
-                  name: item.name || item.title || item.vod_name || "Unknown",
-                  url: item.url || item.link || item.vod_play_url || "",
-                  info: item.remarks || item.type || "",
-                });
-              });
-            } catch {
-              // Try to extract from HTML
-              const nameMatches = text.match(/<a[^>]*class="[^"]*title[^"]*"[^>]*>([^<]+)<\/a>/gi);
-              if (nameMatches) {
-                nameMatches.slice(0, 10).forEach(m => {
-                  const name = m.replace(/<[^>]+>/g, "").trim();
-                  if (name) results.push({ name, url: "", info: "" });
-                });
-              }
-            }
-          }
-        } catch (e) {}
+ipcMain.handle("get-episodes", async (_, name, mediaId) => {
+  if (!sourcesLoaded) await loadAllSources();
+  const episodes = [];
+  
+  const promises = sources.slice(0, 5).map(async (src) => {
+    try {
+      // Try detail API
+      const detailUrl = (src.api_url || src.search_url?.replace("?wd={keyword}", "")) + "?ac=detail&ids=" + encodeURIComponent(mediaId);
+      let resp = await fetchWithRetry(detailUrl, 5000);
+      
+      // Fallback: try to get detail via search
+      if (!resp.ok) {
+        const searchUrl = (src.search_url || src.api_url + "?wd={keyword}").replace("{keyword}", encodeURIComponent(name));
+        resp = await fetchWithRetry(searchUrl, 5000);
       }
-      return results;
+      
+      if (!resp.ok) return;
+      const text = await resp.text();
+      
+      try {
+        const json = JSON.parse(text);
+        const items = json.list || json.data || json.vod_list || [];
+        const detail = items.find(d => 
+          (d.vod_name || d.name || "").includes(name) || 
+          (d.vod_id || d.id || "") === mediaId
+        ) || items[0];
+        
+        if (detail) {
+          // Parse episodes from vod_play_url or similar
+          const playUrl = detail.vod_play_url || detail.vod_play_from || "";
+          const playNote = detail.vod_play_note || detail.vod_remarks || "";
+          
+          // Common format: "第1集$url1#第2集$url2" or "name1$url1#name2$url2"
+          const groups = playUrl.split("#").filter(Boolean);
+          const noteGroups = playNote.split("#").filter(Boolean);
+          
+          groups.forEach((g, i) => {
+            const parts = g.split("$");
+            if (parts.length >= 2) {
+              episodes.push({
+                name: parts[0].trim() || noteGroups[i] || `第${i+1}集`,
+                url: parts[1].trim(),
+                sourceKey: src.name || src.api_url
+              });
+            } else if (parts.length === 1 && parts[0].includes("http")) {
+              episodes.push({
+                name: noteGroups[i] || `第${i+1}集`,
+                url: parts[0].trim(),
+                sourceKey: src.name || src.api_url
+              });
+            }
+          });
+          
+          // Also check vod_urls format: ["name1$url1", "name2$url2"]
+          const urlList = detail.vod_urls || [];
+          urlList.forEach((u, i) => {
+            const parts = typeof u === "string" ? u.split("$") : [];
+            if (parts.length >= 2) {
+              episodes.push({
+                name: parts[0].trim(),
+                url: parts[1].trim(),
+                sourceKey: src.name || src.api_url
+              });
+            }
+          });
+        }
+      } catch {}
+    } catch (e) {}
+  });
+
+  await Promise.all(promises);
+  return episodes;
+});
+
+ipcMain.handle("get-play-url", async (_, mediaId, episodeName, sourceKey) => {
+  if (!sourcesLoaded) await loadAllSources();
+  
+  const src = sources.find(s => (s.name || s.api_url) === sourceKey) || sources[0];
+  if (!src) return null;
+
+  try {
+    const detailUrl = (src.api_url || src.search_url?.replace("?wd={keyword}", "")) + "?ac=detail&ids=" + encodeURIComponent(mediaId);
+    let resp = await fetchWithRetry(detailUrl, 6000);
+    
+    if (!resp.ok) {
+      const searchUrl = (src.search_url || src.api_url + "?wd={keyword}").replace("{keyword}", encodeURIComponent(mediaId));
+      resp = await fetchWithRetry(searchUrl, 6000);
     }
+    
+    if (!resp.ok) return null;
+    const text = await resp.text();
+    const json = JSON.parse(text);
+    
+    const items = json.list || json.data || json.vod_list || [];
+    const detail = items[0];
+    if (!detail) return null;
+    
+    const playUrl = detail.vod_play_url || "";
+    const groups = playUrl.split("#").filter(Boolean);
+    const epNum = extractEpNum(episodeName);
+    
+    for (const g of groups) {
+      const parts = g.split("$");
+      if (parts.length >= 2) {
+        const epName = parts[0].trim();
+        const epN = extractEpNum(epName);
+        if (epN === epNum || epName.includes(episodeName) || episodeName.includes(epName)) {
+          return parts[1].trim();
+        }
+      }
+    }
+    
+    // Return first URL as fallback
+    const first = groups[0]?.split("$");
+    if (first && first.length >= 2) return first[1].trim();
   } catch (e) {}
-  return [];
+  
+  return null;
 });
 
-ipcMain.handle("get-favorites", async () => {
-  return [];
-});
+function extractEpNum(name) {
+  if (!name) return 0;
+  const m = name.match(/第\s*(\d+)\s*(集|话|期)/) || name.match(/[Ee][Pp]?\s*(\d+)/) || name.match(/(\d+)\s*(集|话)/);
+  return m ? parseInt(m[1]) : 0;
+}
 
-ipcMain.handle("get-history", async () => {
-  return [];
-});
+// Legacy handler
+ipcMain.handle("get-favorites", async () => []);
+ipcMain.handle("get-history", async () => []);
