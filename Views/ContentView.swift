@@ -71,7 +71,6 @@ struct ContentView: View {
                     // Topmost cursor shield: block WebView NSTrackingArea leakage to other views
                     if !(selectedTab == .media && detailStack.isEmpty) {
                         CursorShield()
-                            .allowsHitTesting(false)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
