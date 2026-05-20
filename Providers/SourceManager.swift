@@ -288,13 +288,10 @@ final class SourceManager {
     }
 
     /// Load ALL configs IN PARALLEL, merge providers
-    /// Load simple JSON sources from GitHub remote (sources.json)
+        /// Load JSON sources and TVBox config URLs from GitHub remote (sources.json)
     private func loadGitHubRemoteSources() async {
         let repo = "YikR/MediaCenter"
-        guard let token = Secrets.gitHubToken else {
-            AppLogger.log("GitHub remote sources: no token, skipping")
-            return
-        }
+        guard let token = Secrets.gitHubToken else { return }
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/contents/sources.json") else { return }
 
         var req = URLRequest(url: url)
@@ -304,36 +301,45 @@ final class SourceManager {
 
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
-                AppLogger.log("GitHub remote sources: HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)")
-                return
-            }
-            // GitHub API returns {"content": "base64...", ...}
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let contentStr = json["content"] as? String,
-               let decoded = Data(base64Encoded: contentStr.replacingOccurrences(of: "\n", with: "")),
-               let config = try JSONSerialization.jsonObject(with: decoded) as? [String: Any],
-               let sourceList = config["sources"] as? [[String: Any]] {
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return }
 
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let contentStr = json["content"] as? String,
+                  let decoded = Data(base64Encoded: contentStr.replacingOccurrences(of: "\\n", with: "")),
+                  let config = try JSONSerialization.jsonObject(with: decoded) as? [String: Any] else { return }
+
+            // 1. Load direct HTTP API sources
+            if let sourceList = config["direct_sources"] as? [[String: Any]] {
                 for srcDict in sourceList {
                     guard let name = srcDict["name"] as? String,
                           let apiURL = srcDict["api_url"] as? String,
                           let searchURL = srcDict["search_url"] as? String else { continue }
                     let key = srcDict["sourceKey"] as? String ?? name
-
-                    // Skip if already exists
                     guard !providers.contains(where: { $0.sourceKey == key }) else { continue }
-
-                    let provider = SimpleRemoteProvider(
-                        key: key,
-                        name: name,
-                        apiURL: apiURL,
-                        searchURL: searchURL
-                    )
+                    let provider = SimpleRemoteProvider(key: key, name: name, apiURL: apiURL, searchURL: searchURL)
                     providers.append(provider)
                     providerOrigins[key] = "remote"
                 }
-                AppLogger.log("GitHub remote: loaded \(sourceList.count) sources")
+                AppLogger.log("GitHub remote: loaded \(sourceList.count) direct sources")
+            }
+
+            // 2. Load TVBox config URLs and parse them
+            if let tvboxList = config["tvbox_config_urls"] as? [[String: Any]] {
+                var remoteCount = 0
+                for item in tvboxList {
+                    guard let tbUrl = item["url"] as? String else { continue }
+                    do {
+                        let tbConfig = try await parser.parseConfig(from: tbUrl)
+                        let before = providers.count
+                        addProviders(from: tbConfig)
+                        let added = providers.count - before
+                        for i in before..<providers.count {
+                            providerOrigins[providers[i].sourceKey] = "remote"
+                        }
+                        remoteCount += added
+                    } catch { }
+                }
+                AppLogger.log("GitHub remote TVBox: +\(remoteCount) providers from \(tvboxList.count) configs")
             }
         } catch {
             AppLogger.log("GitHub remote sources failed: \(error.localizedDescription)")

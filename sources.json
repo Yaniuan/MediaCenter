@@ -1,8 +1,12 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "updated": "2026-05-20",
-  "description": "MediaCenter 播放源配置 - 修改后推送到 GitHub，程序自动更新",
-  "sources": [
+  "description": "MediaCenter 全量播放源配置",
+  "stats": {
+    "direct_apis": 28,
+    "tvbox_configs": 75
+  },
+  "direct_sources": [
     {
       "name": "49Z｜影视",
       "api_url": "https://49zyw.com/api.php/provide/vod/?ac=list",
@@ -198,6 +202,458 @@
       "search_url": "https://hhzyapi.com/api.php/provide/vod?wd={keyword}",
       "sourceKey": "",
       "type": "direct"
+    }
+  ],
+  "tvbox_config_urls": [
+    {
+      "name": "raw.liucn.cc",
+      "url": "https://raw.liucn.cc/box/m.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "dxawi.github.io",
+      "url": "https://dxawi.github.io/0/0.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "raw.githubusercontent.com",
+      "url": "https://raw.githubusercontent.com/yw88075/tvbox/main/dr/js.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "gitlab.com",
+      "url": "https://gitlab.com/duomv/dzhipy/-/raw/main/index.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "jihulab.com",
+      "url": "https://jihulab.com/xuanzhuapp/xzys/-/raw/main/xzvip.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "download.kstore.space",
+      "url": "https://download.kstore.space/download/2883/nzk/nzk0722.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "git.acwing.com",
+      "url": "https://git.acwing.com/iduoduo/orange/-/raw/main/jsm.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "api.hgyx.vip",
+      "url": "https://api.hgyx.vip/hgyx.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "9xi4o.tk",
+      "url": "https://9xi4o.tk/tvbox.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ghproxy.net",
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xiaolinshao/linshao/main/1.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "mirror.ghproxy.com",
+      "url": "https://mirror.ghproxy.com/https://raw.githubusercontent.com/supermeguo/BoxRes/main/Myuse/cat.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "www.饭太硬.com",
+      "url": "http://www.饭太硬.com/tv",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "fty.888484.xyz",
+      "url": "http://fty.888484.xyz/tv",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "fty.xxooo.cf",
+      "url": "http://fty.xxooo.cf/tv",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "肥猫.com",
+      "url": "http://肥猫.com/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "我不是.摸鱼儿.top",
+      "url": "http://我不是.摸鱼儿.top",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "毒盒.com",
+      "url": "https://毒盒.com/tv",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "tv.youdu.fan:666",
+      "url": "https://tv.youdu.fan:666/毒盒影视/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ok321.top",
+      "url": "http://ok321.top/ok",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "xhztv.top",
+      "url": "http://xhztv.top/xhz",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "盒子迷.top",
+      "url": "https://盒子迷.top/禁止贩卖",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "itvbox.cc",
+      "url": "http://itvbox.cc/云星日记",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "tv.nxog.top",
+      "url": "http://tv.nxog.top/m/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "gitlink.org.cn",
+      "url": "https://gitlink.org.cn/api/hailin/aishangtv5/raw/tvbox/aishang.json?ref=master",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "gh.con.sh",
+      "url": "https://gh.con.sh/https://raw.githubusercontent.com/guot55/yg/main/ygbox.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "tvbox.王二小放牛娃.top",
+      "url": "http://tvbox.王二小放牛娃.top",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "tvbox.王二小放牛娃.xyz",
+      "url": "http://tvbox.王二小放牛娃.xyz",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "meowtv.top",
+      "url": "http://meowtv.top/tv",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "cdn.qiaoji8.com",
+      "url": "http://cdn.qiaoji8.com/tvbox.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "pandown.pro",
+      "url": "http://pandown.pro/tvbox/tvbox.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "github.moeyy.xyz",
+      "url": "https://github.moeyy.xyz/https://raw.githubusercontent.com/xyq254245/xyqonlinerule/main/XYQTVBox.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "gitee.com",
+      "url": "https://gitee.com/hyxuan_admin/xnf/raw/master/xnfx.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "龙伊.top",
+      "url": "https://龙伊.top",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "www.无界.top",
+      "url": "https://www.无界.top/无界线路禁止贩卖",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "100km.top",
+      "url": "https://100km.top/0",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ttkx.live:55",
+      "url": "http://ttkx.live:55/天天开心",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "chuanshuo.77blog.cn",
+      "url": "https://chuanshuo.77blog.cn/dc.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ztha.top",
+      "url": "http://ztha.top/TVBox/thdjk.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "www.0746lhl.top",
+      "url": "http://www.0746lhl.top/box/lwytv.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "120.79.4.185",
+      "url": "http://120.79.4.185/dc.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "szyyds.cn",
+      "url": "https://szyyds.cn/tv/x.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "jin.锦哥哥.love",
+      "url": "http://jin.锦哥哥.love",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "m.nxog.top",
+      "url": "http://m.nxog.top/nxog/ou1.php?url=http://tv.nxog.top&b=欧歌",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "vip.nxog.top",
+      "url": "http://vip.nxog.top/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "恒星.net",
+      "url": "http://恒星.net/ZC.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ww.weidonglong.com",
+      "url": "http://ww.weidonglong.com/ysc50311.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "tvkj.top",
+      "url": "http://tvkj.top/DC.txt",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "小鱼干.摸鱼儿.top",
+      "url": "http://小鱼干.摸鱼儿.top",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "d.kstore.space",
+      "url": "https://d.kstore.space/download/2912/xx888.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "www.gitlink.org.cn",
+      "url": "https://www.gitlink.org.cn/api/wxrj/wx/raw/wx.json?ref=master",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "like.肥猫.com",
+      "url": "https://like.肥猫.com/PandaQ",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "肥猫.live",
+      "url": "http://肥猫.live/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "小白.love",
+      "url": "http://小白.love",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "我不是.肥猫.live",
+      "url": "http://我不是.肥猫.live/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "xn--218-mf3g9f.v.nxog.top",
+      "url": "http://xn--218-mf3g9f.v.nxog.top/m/111.php?ou=公众号欧歌app&mz=index&jar=index&123&b=欧歌218",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "xn--8lo-mf3g9f.v.nxog.top",
+      "url": "http://xn--8lo-mf3g9f.v.nxog.top/m/111.php?ou=公众号欧歌app&mz=index&jar=index&123&b=欧歌8lo",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "tvbox.xn--4kq62z5rby2qupq9ub.xyz",
+      "url": "http://tvbox.xn--4kq62z5rby2qupq9ub.xyz/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "mp-064c2f8f-83e1-4bd3-a4a5-103f278b40df.",
+      "url": "https://mp-064c2f8f-83e1-4bd3-a4a5-103f278b40df.cdn.bspapp.com/cloudstorage/bd112246-eb72-4aeb-8566-c80aafcd42a7.bmp",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "999740.xyz",
+      "url": "https://999740.xyz/raw.githubusercontent.com/lm317379829/PyramidStore/pyramid/py.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "youdu.fan",
+      "url": "https://youdu.fan/DC.txt",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "qixing.myhkw.com",
+      "url": "https://qixing.myhkw.com/DC.txt",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "www.lyyytv.cn",
+      "url": "http://www.lyyytv.cn/yt/yt.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "www.wya6.cn",
+      "url": "https://www.wya6.cn/tv/yc.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "gh-proxy.com",
+      "url": "https://gh-proxy.com/raw.githubusercontent.com/gaotianliuyun/gao/master/0827.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "box.ufuzi.com",
+      "url": "http://box.ufuzi.com/tv/qq/短剧频道/api.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "fmys.top",
+      "url": "http://fmys.top/fmys.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "hello.肥猫.com",
+      "url": "http://hello.肥猫.com",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "qxyc.cc",
+      "url": "http://qxyc.cc/自用测试",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "我不是.摸鱼儿.com",
+      "url": "http://我不是.摸鱼儿.com",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "3043.kstore.space",
+      "url": "https://3043.kstore.space/bhvip/bh/bh2.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "7337.kstore.vip",
+      "url": "https://7337.kstore.vip/tw.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "9280.kstore.space",
+      "url": "https://9280.kstore.space/wex.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "ym.wya6.cn",
+      "url": "https://ym.wya6.cn/",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "yydsys.top",
+      "url": "https://yydsys.top/duo",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
+    },
+    {
+      "name": "api.github.com",
+      "url": "https://api.github.com/repos/\\(repo)/contents/sources.json",
+      "type": "tvbox_config",
+      "description": "TVBox多仓配置，包含多个播放源"
     }
   ]
 }
