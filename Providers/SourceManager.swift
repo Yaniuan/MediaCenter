@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class SourceManager {
     var providers: [any ResourceProvider] = []
+    /// Track source origin: sourceKey -> "remote" (GitHub) or "local" (TVBox config)
+    var providerOrigins: [String: String] = [:]
     var isLoading = false
     var errorMessage: String?
     var loadStatus: String = ""
@@ -265,6 +267,9 @@ final class SourceManager {
             }
         }
         directSitesFound += added
+        for i in (providers.count - added)..<providers.count {
+            providerOrigins[providers[i].sourceKey] = "local"
+        }
         AppLogger.log("addProviders: +\(added) skip=\(skipped) badType=\(badType) badURL=\(badURL)")
     }
 
@@ -283,12 +288,71 @@ final class SourceManager {
     }
 
     /// Load ALL configs IN PARALLEL, merge providers
+    /// Load simple JSON sources from GitHub remote (sources.json)
+    private func loadGitHubRemoteSources() async {
+        let repo = "YikR/MediaCenter"
+        guard let token = Secrets.gitHubToken else {
+            AppLogger.log("GitHub remote sources: no token, skipping")
+            return
+        }
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/contents/sources.json") else { return }
+
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+                AppLogger.log("GitHub remote sources: HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)")
+                return
+            }
+            // GitHub API returns {"content": "base64...", ...}
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let contentStr = json["content"] as? String,
+               let decoded = Data(base64Encoded: contentStr.replacingOccurrences(of: "\n", with: "")),
+               let config = try JSONSerialization.jsonObject(with: decoded) as? [String: Any],
+               let sourceList = config["sources"] as? [[String: Any]] {
+
+                for srcDict in sourceList {
+                    guard let name = srcDict["name"] as? String,
+                          let apiURL = srcDict["api_url"] as? String,
+                          let searchURL = srcDict["search_url"] as? String else { continue }
+                    let key = srcDict["sourceKey"] as? String ?? name
+
+                    // Skip if already exists
+                    guard !providers.contains(where: { $0.sourceKey == key }) else { continue }
+
+                    let provider = SimpleRemoteProvider(
+                        key: key,
+                        name: name,
+                        apiURL: apiURL,
+                        searchURL: searchURL
+                    )
+                    providers.append(provider)
+                    providerOrigins[key] = "remote"
+                }
+                AppLogger.log("GitHub remote: loaded \(sourceList.count) sources")
+            }
+        } catch {
+            AppLogger.log("GitHub remote sources failed: \(error.localizedDescription)")
+        }
+    }
+
     private func loadSavedSources() async {
+        // Load GitHub remote sources first
+        await loadGitHubRemoteSources()
+
         // Load bundled douban sources
         if let bundledURL = Bundle.main.url(forResource: "douban_sources", withExtension: "json"),
            let data = try? Data(contentsOf: bundledURL),
            let config = try? JSONDecoder().decode(TVBoxConfig.self, from: data) {
+            let before = providers.count
             addProviders(from: config)
+            for i in before..<providers.count {
+                providerOrigins[providers[i].sourceKey] = "local"
+            }
             AppLogger.log("Merged bundled douban_sources: +(providers.count) total")
         }
         var allURLs = defaultSourceURLs

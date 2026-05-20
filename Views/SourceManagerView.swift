@@ -44,7 +44,9 @@ struct SourceManagerView: View {
                     Text(error).foregroundStyle(.red).font(.caption).lineLimit(1)
                 }
                 Spacer()
-                Text("\(sourceManager.providers.count) 个源")
+                let remoteCount = sourceManager.providerOrigins.values.filter { $0 == "remote" }.count
+                        let localCount = sourceManager.providers.count - remoteCount
+                        Text("\(sourceManager.providers.count) 个源（GitHub远程 \(remoteCount) + 本地 \(localCount)）")
                     .font(.caption).foregroundStyle(.secondary)
 
                 Button {
@@ -68,8 +70,19 @@ struct SourceManagerView: View {
                 ForEach(Array(sourceManager.providers.enumerated()), id: \.element.sourceKey) { _, provider in
                     HStack {
                         Circle().fill(provider.isHealthy ? Color.green : Color.red).frame(width: 8, height: 8)
-                        VStack(alignment: .leading) {
-                            Text(provider.sourceName).font(.body)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text(provider.sourceName).font(.body)
+                                let origin = sourceManager.providerOrigins[provider.sourceKey] ?? "local"
+                                if origin == "remote" {
+                                    Text("GitHub远程")
+                                        .font(.system(size: 9))
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color.green.opacity(0.2))
+                                        .foregroundStyle(.green)
+                                        .clipShape(Capsule())
+                                }
+                            }
                             Text(provider.sourceKey).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
