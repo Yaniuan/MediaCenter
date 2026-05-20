@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 
 @MainActor
@@ -18,6 +19,12 @@ final class SourceManager {
     var isRemoteUnlocked = false
     private let passportDefaultsKey = "remotePassportHash"
     private let remoteUnlockedKey = "remoteUnlocked"
+
+    private func stableHash(_ s: String) -> String {
+        let data = Data(s.utf8)
+        let digest = SHA256.hash(data: data)
+        return digest.compactMap { String(format: "%02x", $0) }.joined()
+    }
 
     private let parser = TVBoxConfigParser()
     private let userDefaultsKey = "sourceConfigURLs"
@@ -460,7 +467,7 @@ final class SourceManager {
             let given = input.trimmingCharacters(in: .whitespacesAndNewlines)
 
             if given == expected {
-                let hash = String(expected.hashValue)
+                let hash = stableHash(expected)
                 UserDefaults.standard.set(hash, forKey: passportDefaultsKey)
                 UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
                 isRemoteUnlocked = true
@@ -503,13 +510,18 @@ final class SourceManager {
                   let fileContent = String(data: decoded, encoding: .utf8) else { return }
 
             let currentPassport = fileContent.trimmingCharacters(in: .whitespacesAndNewlines)
-            let currentHash = String(currentPassport.hashValue)
+            let currentHash = stableHash(currentPassport)
 
-            if currentHash == savedHash || wasUnlocked {
+            if currentHash == savedHash {
+                isRemoteUnlocked = true
+                UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
+                AppLogger.log("autoVerifyPassport: remote unlocked (hash match)")
+            } else if wasUnlocked && savedHash == nil {
+                // Legacy: no hash saved yet, accept current
                 isRemoteUnlocked = true
                 UserDefaults.standard.set(currentHash, forKey: passportDefaultsKey)
                 UserDefaults.standard.set(true, forKey: remoteUnlockedKey)
-                AppLogger.log("autoVerifyPassport: remote unlocked")
+                AppLogger.log("autoVerifyPassport: remote unlocked (legacy)")
             } else {
                 AppLogger.log("autoVerifyPassport: passport changed, clearing saved")
                 UserDefaults.standard.removeObject(forKey: passportDefaultsKey)
