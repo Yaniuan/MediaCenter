@@ -99,6 +99,7 @@ struct ContentView: View {
         .onChange(of: selectedTab) { oldTab, newTab in
             detailStack.removeAll()
             storedTab = newTab.rawValue
+            CursorFix.purge()
             // Auto-pause when leaving home tab while playing
             if oldTab == .home && newTab != .home && playerViewModel.isPresentingPlayer {
                 playerViewModel.isPlaying = false
