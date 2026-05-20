@@ -39,48 +39,10 @@ struct MediaCenterApp: App {
                 .environment(detailViewModel)
                 .environment(messagesViewModel)
                 .environment(persistentWebViewManager)
-                .onAppear { CursorFix.purge() }
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1200, height: 820)
         .windowResizability(.contentMinSize)
-    }
-}
-
-/// Clears stuck tracking areas and adds a fallback arrow-cursor tracking area
-enum CursorFix {
-    static var hasPatched = false
-
-    static func purge() {
-        guard let cv = NSApp.keyWindow?.contentView, !hasPatched else { return }
-        hasPatched = true
-
-        // Add an invisible subview with cursorUpdate handler as fallback.
-        // Child views' NSTrackingAreas take precedence via hit-testing order.
-        let handler = CursorHandler.shared
-        handler.frame = cv.bounds
-        cv.addSubview(handler, positioned: .below, relativeTo: nil)  // bottom: child cursors win
-
-        let area = NSTrackingArea(
-            rect: cv.bounds,
-            options: [.cursorUpdate, .activeInKeyWindow, .inVisibleRect],
-            owner: handler,
-            userInfo: nil
-        )
-        handler.addTrackingArea(area)
-        AppLogger.log("CursorFix: added fallback arrow-cursor handler")
-    }
-}
-
-final class CursorHandler: NSView {
-    static let shared = CursorHandler(frame: .zero)
-
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.arrow.set()
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil  // transparent to mouse events
     }
 }
