@@ -189,10 +189,88 @@ final class SourceManager {
         "https://yydsys.top/duo",
     ]
 
+    // MARK: - Provider Cache
+
+    private struct CachedEntry: Codable {
+        let sourceKey: String
+        let sourceName: String
+        let baseURL: String
+        let sourceType: String
+        var parserURL: String?
+        var origin: String
+    }
+
+    private var cacheFileURL: URL {
+        URL.appSupportDir
+            .appendingPathComponent("Sources", isDirectory: true)
+            .appendingPathComponent("provider_cache.json")
+    }
+
+    private func saveProviderCache() {
+        let entries: [CachedEntry] = providers.compactMap { p in
+            let origin = providerOrigins[p.sourceKey] ?? "local"
+            let type = p.sourceType == .direct ? "0" : "3"
+            return CachedEntry(
+                sourceKey: p.sourceKey,
+                sourceName: p.sourceName,
+                baseURL: p.baseURL,
+                sourceType: type,
+                parserURL: p.parserURL,
+                origin: origin
+            )
+        }
+        guard !entries.isEmpty else { return }
+        do {
+            try FileManager.default.createDirectory(at: cacheFileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(entries)
+            try data.write(to: cacheFileURL)
+            AppLogger.log("Saved \(entries.count) providers to cache")
+        } catch {
+            AppLogger.log("Cache save failed: \(error.localizedDescription)")
+        }
+    }
+
+    @discardableResult
+    private func loadProviderCache() -> Bool {
+        guard let data = try? Data(contentsOf: cacheFileURL),
+              let entries = try? JSONDecoder().decode([CachedEntry].self, from: data),
+              !entries.isEmpty else { return false }
+
+        providers.removeAll()
+        providerOrigins.removeAll()
+
+        for e in entries {
+            let config = SourceConfig(key: e.sourceKey, name: e.sourceName, type: e.sourceType, api: e.baseURL, searchable: nil, quickSearch: nil, jar: nil, ext: nil, categories: nil)
+            let p = TVBoxSourceProvider(config: config, parserURL: e.parserURL)
+            providers.append(p)
+            providerOrigins[e.sourceKey] = e.origin
+        }
+
+        AppLogger.log("Loaded \(providers.count) providers from cache")
+        return true
+    }
+
+
+
     init() {
         AppLogger.clear()
         AppLogger.log("SourceManager init")
-        Task { await loadSavedSources() }
+        
+        // Fast path: restore from cache
+        if loadProviderCache() {
+            isReady = true
+            loadStatus = "\(providers.count) 个源（缓存）"
+            AppLogger.log("SourceManager: restored \(providers.count) providers from cache")
+            
+            // Background refresh
+            Task.detached { [weak self] in
+                guard let self else { return }
+                await self.loadSavedSources()
+            }
+        } else {
+            // First launch: full load
+            Task { await self.loadSavedSources() }
+        }
     }
 
     func addSource(url sourceURL: String) async {
@@ -472,6 +550,7 @@ final class SourceManager {
         isReady = !providers.isEmpty
         loadStatus = isReady ? "✅ \(providers.count) 源" : "无可用源"
         AppLogger.log("loadSavedSources done: ready=\(isReady) providers=\(providers.count)")
+        saveProviderCache()
     }
 
     func reloadAllSources() async {
