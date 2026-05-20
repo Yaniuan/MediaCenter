@@ -12,8 +12,9 @@ struct DetailView: View {
     @State private var isFavorite = false
 
     var body: some View {
-        ScrollView {
+        ZStack {
             if let detail = detailViewModel.detail {
+                ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // Progress hint with resume button
                     if let progress = favoritesViewModel.getProgress(mediaId: item.id),
@@ -103,22 +104,13 @@ struct DetailView: View {
                     )
                 }
                 .padding()
-            } else if detailViewModel.isLoading {
-                VStack {
-                        Spacer()
-                        ProgressView("加载详情...")
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let error = detailViewModel.errorMessage {
+                .padding()
+                }
+            }
+            if detailViewModel.detail == nil, detailViewModel.isLoading {
+                ProgressView("加载详情...")
+            } else if detailViewModel.detail == nil, let error = detailViewModel.errorMessage {
                 ContentUnavailableView("加载失败", systemImage: "exclamationmark.triangle", description: Text(error))
-            } else {
-                VStack {
-                        Spacer()
-                        ProgressView("加载详情...")
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: item.id) {
