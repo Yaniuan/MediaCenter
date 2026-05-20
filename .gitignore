@@ -6,3 +6,6 @@ xcuserdata/
 .DS_Store
 .swiftpm/
 Services/Secrets.swift
+electron/node_modules/
+electron/dist/
+electron/package-lock.json

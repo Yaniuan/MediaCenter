@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("mediaCenter", {
+  platform: process.platform,
+  isWindows: process.platform === "win32",
   switchPlatform: (platform) => ipcRenderer.send("switch-platform", platform),
   onPlatformChanged: (callback) => {
     ipcRenderer.on("platform-changed", (_, platform) => callback(platform));

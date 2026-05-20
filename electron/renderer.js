@@ -11,7 +11,7 @@ const state = {
   rate: parseFloat(localStorage.getItem("mc_rate") || "1"),
 };
 
-const PLATFORMS = {
+const PLATFORMS_BASE = {
   douyin: { name: "抖音", url: "https://www.douyin.com", icon: "🎵" },
   bilibili: { name: "B站", url: "https://www.bilibili.com", icon: "▶️" },
   github: { name: "GitHub", url: "https://github.com", icon: "🐙" },
@@ -20,8 +20,15 @@ const PLATFORMS = {
   zhihu: { name: "知乎", url: "https://www.zhihu.com", icon: "📖" },
   huya: { name: "虎牙", url: "https://www.huya.com", icon: "🎮" },
   douyu: { name: "斗鱼", url: "https://www.douyu.com", icon: "🐟" },
-  iptv: { name: "直播", url: "about:blank", icon: "📡" },
 };
+
+const PLATFORMS = (() => {
+  const p = { ...PLATFORMS_BASE };
+  if (!window.mediaCenter?.isWindows) {
+    p.iptv = { name: "直播", url: "about:blank", icon: "📡" };
+  }
+  return p;
+})();
 
 const TABS = ["home", "media", "favorites", "history", "sources", "settings"];
 const TAB_NAMES = { home: "首页", media: "媒体", favorites: "收藏", history: "历史", sources: "源管理", settings: "设置" };
@@ -36,7 +43,7 @@ function switchTab(tab) {
   if (tab === "media") renderPlatformTabs();
   if (tab === "favorites") renderFavorites();
   if (tab === "history") renderHistory();
-  if (tab === "sources") loadIPTV();
+  if (tab === "sources" && !window.mediaCenter?.isWindows) loadIPTV();
   if (tab === "settings") loadSettings();
 }
 
@@ -293,5 +300,10 @@ function renderMessages() {
 }
 
 // ========== Init ==========
+// Hide sources tab on Windows (no live streaming)
+if (window.mediaCenter?.isWindows) {
+  const sourcesBtn = document.querySelector('.sidebar-nav button[data-tab="sources"]');
+  if (sourcesBtn) sourcesBtn.style.display = 'none';
+}
 renderMessages();
 switchTab("home");
