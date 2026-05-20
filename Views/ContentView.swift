@@ -12,16 +12,22 @@ struct ContentView: View {
     @State private var showMessages = false
     @State private var selectedTab: SidebarTab = .home
     @State private var detailStack: [MediaItem] = []
+    @State private var isSidebarVisible = true
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(selectedTab: $selectedTab)
-                .frame(width: 200)
-                .background(.regularMaterial)
+            if isSidebarVisible {
+                SidebarView(selectedTab: $selectedTab)
+                    .frame(width: 200)
+                    .background(.regularMaterial)
+                    .transition(.move(edge: .leading))
+            }
 
-            Rectangle()
-                .fill(.quaternary)
-                .frame(width: 1)
+            if isSidebarVisible {
+                Rectangle()
+                    .fill(.quaternary)
+                    .frame(width: 1)
+            }
 
             VStack(spacing: 0) {
                 // Header bar
@@ -146,6 +152,16 @@ struct ContentView: View {
             .background(.regularMaterial)
         } else {
             HStack {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        isSidebarVisible.toggle()
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.title3)
+                }
+                .buttonStyle(.plain)
+                .help(isSidebarVisible ? "收起侧边栏" : "展开侧边栏")
                 Text(selectedTab.rawValue)
                     .font(.title3).fontWeight(.semibold)
                 Spacer()
