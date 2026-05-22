@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import MediaCenter
 
 @MainActor
@@ -145,5 +146,98 @@ struct PersistentWebViewManagerTests {
             "https://github.com/explore"
         ])
         #expect(sessionTab.currentHistoryIndex == 1)
+    }
+
+    @Test
+    func loadAndCommittedNavigationKeepSessionHistoryInSyncWithoutDuplicates() {
+        let suiteName = "PersistentWebViewManagerTests.sync.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let manager = makeIsolatedManager(named: suiteName)
+        manager.ensureTabs(for: .github)
+        let tabID = manager.activeTabs[.github]!
+        let webView = WKWebView()
+        manager.registerMultiTabWebView(webView, for: .github, tabID: tabID)
+
+        manager.load(URL(string: "https://github.com/features")!, for: .github, tabID: tabID)
+        manager.synchronizeCompletedNavigation(to: URL(string: "https://github.com/features")!, for: .github, tabID: tabID)
+        manager.synchronizeCompletedNavigation(to: URL(string: "https://github.com/explore")!, for: .github, tabID: tabID)
+
+        let sessionTab = manager.sessionTab(for: .github, tabID: tabID)!
+        #expect(sessionTab.currentURL == URL(string: "https://github.com/explore")!)
+        #expect(sessionTab.historyURLs.map(\.absoluteString) == [
+            "https://github.com",
+            "https://github.com/features",
+            "https://github.com/explore"
+        ])
+        #expect(sessionTab.currentHistoryIndex == 2)
+    }
+
+    @Test
+    func restoreSessionClearsRuntimeResidueAndFallsBackToValidActiveTab() {
+        let suiteName = "PersistentWebViewManagerTests.restore.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let manager = makeIsolatedManager(named: suiteName)
+        manager.ensureTabs(for: .github)
+        let existingTabID = manager.activeTabs[.github]!
+        _ = manager.browserState(for: .github)
+        _ = manager.browserState(for: .github, tabID: existingTabID)
+        manager.popupShowing = true
+        manager.popupPlatform = .github
+        manager.popupOriginHost = "github.com"
+
+        let restoredTabID = UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccccc")!
+        manager.restoreSession(
+            BrowserSessionSnapshot(
+                platformSessions: [
+                    PersistedPlatformSession(
+                        platform: .github,
+                        tabs: [
+                            PersistedBrowserTab(
+                                id: restoredTabID,
+                                platform: .github,
+                                title: "Restored",
+                                currentURL: URL(string: "https://github.com/restored")!,
+                                historyURLs: [URL(string: "https://github.com/restored")!],
+                                currentHistoryIndex: 0,
+                                isPinned: false,
+                                isTitleManuallyEdited: false
+                            )
+                        ],
+                        activeTabID: UUID(uuidString: "dddddddd-dddd-dddd-dddd-dddddddddddd")!
+                    )
+                ],
+                bookmarks: [],
+                lastSelectedPlatform: .github
+            )
+        )
+
+        #expect(manager.activeTabs[.github] == restoredTabID)
+        #expect(manager.browserStates.isEmpty)
+        #expect(manager.multiTabBrowserStates.isEmpty)
+        #expect(manager.popupShowing == false)
+        #expect(manager.popupPlatform == nil)
+        #expect(manager.popupOriginHost == nil)
+    }
+
+    @Test
+    func finishPopupTabKeepsRuntimeAndSessionActiveTabInSync() {
+        let suiteName = "PersistentWebViewManagerTests.popup.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let manager = makeIsolatedManager(named: suiteName)
+        manager.ensureTabs(for: .github)
+        let openerID = manager.activeTabs[.github]!
+        _ = manager.addTab(for: .github)
+        let popupID = manager.addTab(
+            for: .github,
+            with: URL(string: "https://github.com/login")!,
+            openerTabID: openerID
+        )!
+
+        #expect(manager.activeTabs[.github] == popupID)
+
+        manager.finishPopupTab(popupID)
+
+        #expect(manager.activeTabs[.github] == openerID)
+        #expect(manager.sessionByPlatform[.github]?.activeTabID == openerID)
     }
 }

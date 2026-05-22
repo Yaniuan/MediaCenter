@@ -171,6 +171,7 @@ final class PersistentWebViewManager {
     private(set) var browserStates: [MediaPlatform: BrowserState] = [:]
     private(set) var multiTabBrowserStates: [MediaPlatform: [UUID: BrowserState]] = [:]
     private var popupOpeners: [UUID: (platform: MediaPlatform, openerTabID: UUID)] = [:]
+    private var pendingNavigationURLs: [MediaPlatform: [UUID: URL]] = [:]
 
     // Popup overlay state for single-tab OAuth/login
     var popupWebView: WKWebView?
@@ -396,25 +397,48 @@ final class PersistentWebViewManager {
     }
 
     func restoreSession(_ snapshot: BrowserSessionSnapshot) {
-        sessionByPlatform = Dictionary(uniqueKeysWithValues: snapshot.platformSessions.map { ($0.platform, $0) })
-        tabGroups = Dictionary(uniqueKeysWithValues: snapshot.platformSessions.map { session in
-            (
-                session.platform,
-                session.tabs.map {
-                    PlatformTab(
-                        id: $0.id,
-                        url: $0.currentURL,
-                        title: $0.title,
-                        isTitleManuallyEdited: $0.isTitleManuallyEdited,
-                        isPinned: $0.isPinned
-                    )
-                }
-            )
-        })
-        activeTabs = Dictionary(uniqueKeysWithValues: snapshot.platformSessions.compactMap { session in
-            session.activeTabID.map { (session.platform, $0) }
-        })
-        tabCounters = Dictionary(uniqueKeysWithValues: snapshot.platformSessions.map { ($0.platform, $0.tabs.count) })
+        resetRuntimeState()
+
+        var restoredSessions: [MediaPlatform: PersistedPlatformSession] = [:]
+        var restoredTabGroups: [MediaPlatform: [PlatformTab]] = [:]
+        var restoredActiveTabs: [MediaPlatform: UUID] = [:]
+        var restoredCounters: [MediaPlatform: Int] = [:]
+
+        for session in snapshot.platformSessions {
+            let runtimeTabs = session.tabs.map {
+                PlatformTab(
+                    id: $0.id,
+                    url: $0.currentURL,
+                    title: $0.title,
+                    isTitleManuallyEdited: $0.isTitleManuallyEdited,
+                    isPinned: $0.isPinned
+                )
+            }
+            restoredTabGroups[session.platform] = runtimeTabs
+            restoredCounters[session.platform] = runtimeTabs.count
+
+            var normalizedSession = session
+            let validIDs = Set(session.tabs.map(\.id))
+            if let activeTabID = normalizedSession.activeTabID, !validIDs.contains(activeTabID) {
+                normalizedSession.activeTabID = session.tabs.first?.id
+            } else if normalizedSession.activeTabID == nil {
+                normalizedSession.activeTabID = session.tabs.first?.id
+            }
+
+            restoredSessions[session.platform] = normalizedSession
+            if let activeTabID = normalizedSession.activeTabID {
+                restoredActiveTabs[session.platform] = activeTabID
+            }
+        }
+
+        sessionByPlatform = restoredSessions
+        tabGroups = restoredTabGroups
+        activeTabs = restoredActiveTabs
+        tabCounters = restoredCounters
+        persistSessionSnapshot(
+            bookmarks: snapshot.bookmarks,
+            lastSelectedPlatform: snapshot.lastSelectedPlatform
+        )
     }
 
     func pinTab(_ tabID: UUID, platform: MediaPlatform) {
@@ -471,6 +495,8 @@ final class PersistentWebViewManager {
     }
 
     func load(_ url: URL, for platform: MediaPlatform, tabID: UUID) {
+        syncNavigation(to: url, for: platform, tabID: tabID, source: .explicitLoad)
+
         guard let webView = multiTabWebView(for: platform, tabID: tabID) else {
             AppLogger.log("Browser navigate failed: no webView for \(platform.rawValue) tab \(tabID)")
             return
@@ -488,13 +514,19 @@ final class PersistentWebViewManager {
         }
     }
 
+    func synchronizeCompletedNavigation(to url: URL, for platform: MediaPlatform, tabID: UUID) {
+        syncNavigation(to: url, for: platform, tabID: tabID, source: .committed)
+    }
+
     func finishPopupTab(_ tabID: UUID) {
         guard let opener = popupOpeners.removeValue(forKey: tabID) else { return }
         if let openerWebView = multiTabWebView(for: opener.platform, tabID: opener.openerTabID) {
             openerWebView.reload()
         }
         closeTab(tabID, platform: opener.platform)
-        activeTabs[opener.platform] = opener.openerTabID
+        if sessionTab(for: opener.platform, tabID: opener.openerTabID) != nil {
+            setActiveTab(opener.openerTabID, platform: opener.platform)
+        }
     }
 
     func isPopupTab(_ tabID: UUID) -> Bool {
@@ -524,13 +556,16 @@ final class PersistentWebViewManager {
         persistSessionSnapshot()
     }
 
-    private func persistSessionSnapshot() {
+    private func persistSessionSnapshot(
+        bookmarks: [BrowserBookmark]? = nil,
+        lastSelectedPlatform: MediaPlatform? = nil
+    ) {
         let currentSnapshot = sessionStore.snapshot
         sessionStore.replaceSnapshot(
             BrowserSessionSnapshot(
                 platformSessions: sessionByPlatform.values.sorted { $0.platform.rawValue < $1.platform.rawValue },
-                bookmarks: currentSnapshot.bookmarks,
-                lastSelectedPlatform: currentSnapshot.lastSelectedPlatform
+                bookmarks: bookmarks ?? currentSnapshot.bookmarks,
+                lastSelectedPlatform: lastSelectedPlatform ?? currentSnapshot.lastSelectedPlatform
             )
         )
     }
@@ -575,6 +610,55 @@ final class PersistentWebViewManager {
             runtimeTab.title = sessionTab.title
             runtimeTab.isTitleManuallyEdited = sessionTab.isTitleManuallyEdited
             runtimeTab.isPinned = sessionTab.isPinned
+        }
+    }
+
+    private func resetRuntimeState() {
+        browserStates.values.forEach { $0.unbind() }
+        multiTabBrowserStates.values.flatMap(\.values).forEach { $0.unbind() }
+        browserStates.removeAll()
+        multiTabBrowserStates.removeAll()
+        webViews.removeAll()
+        multiTabWebViews.removeAll()
+        popupOpeners.removeAll()
+        pendingNavigationURLs.removeAll()
+        popupWebView = nil
+        popupPlatform = nil
+        popupShowing = false
+        popupOriginHost = nil
+        activeTabs.removeAll()
+        tabGroups.removeAll()
+        tabCounters.removeAll()
+    }
+
+    private enum NavigationSyncSource {
+        case explicitLoad
+        case committed
+    }
+
+    private func syncNavigation(to url: URL, for platform: MediaPlatform, tabID: UUID, source: NavigationSyncSource) {
+        switch source {
+        case .explicitLoad:
+            recordNavigation(to: url, for: platform, tabID: tabID)
+            pendingNavigationURLs[platform, default: [:]][tabID] = url
+        case .committed:
+            let pendingURL = pendingNavigationURLs[platform]?[tabID]
+            if pendingURL == url {
+                pendingNavigationURLs[platform]?[tabID] = nil
+                syncRuntimeTab(platform: platform, tabID: tabID)
+                return
+            }
+
+            if let tab = sessionTab(for: platform, tabID: tabID),
+               let existingIndex = tab.historyURLs.firstIndex(of: url),
+               abs(existingIndex - tab.currentHistoryIndex) == 1 {
+                mutateSessionTab(platform: platform, tabID: tabID) { sessionTab in
+                    sessionTab.currentHistoryIndex = existingIndex
+                    sessionTab.currentURL = url
+                }
+            } else {
+                recordNavigation(to: url, for: platform, tabID: tabID)
+            }
         }
     }
 }
@@ -757,6 +841,9 @@ struct PersistentMultiTabWebView: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if let url = webView.url {
+                manager.synchronizeCompletedNavigation(to: url, for: platform, tabID: tabID)
+            }
             guard manager.isPopupTab(tabID),
                   let host = webView.url?.host?.lowercased(),
                   host.hasSuffix("zhihu.com") else { return }
