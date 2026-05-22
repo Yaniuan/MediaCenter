@@ -186,6 +186,25 @@ struct PersistentWebViewManagerTests {
     }
 
     @Test
+    func bookmarkToggleReflectsCurrentPageMembership() {
+        let suiteName = "PersistentWebViewManagerTests.membership.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = BrowserSessionStore(userDefaults: defaults)
+        let manager = PersistentWebViewManager(sessionStore: store)
+        manager.ensureTabs(for: .zhihu)
+        let tabID = manager.activeTabs[.zhihu]!
+
+        manager.recordNavigation(to: URL(string: "https://www.zhihu.com")!, for: .zhihu, tabID: tabID)
+        manager.toggleBookmark(for: .zhihu, tabID: tabID)
+
+        #expect(store.snapshot.bookmarks.count == 1)
+        #expect(store.snapshot.bookmarks.first?.url == URL(string: "https://www.zhihu.com")!)
+    }
+
+    @Test
     func coordinatorDidFinishKeepsSessionHistoryInSyncWithoutDuplicates() {
         let suiteName = "PersistentWebViewManagerTests.sync.\(UUID().uuidString)"
         defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 struct MediaView: View {
@@ -16,7 +17,9 @@ struct MediaView: View {
     @State private var renamingTabID: UUID?
     @State private var renameText: String = ""
     @State private var addressBarTexts: [UUID: String] = [:]
+    @State private var singleTabAddressBarTexts: [MediaPlatform: String] = [:]
     @State private var isPlatformBarVisible = true
+    @State private var draggingTabID: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,7 +103,13 @@ struct MediaView: View {
             if selectedPlatform == .iptv {
                 iptvContent
             } else if PersistentWebViewManager.persistentPlatforms.contains(selectedPlatform) {
-                persistentWebViewContent
+                ZStack {
+                    persistentWebViewContent
+                    // Popup overlay for OAuth / login dialogs
+                    if webViewManager.popupShowing, let popup = webViewManager.popupWebView {
+                        popupOverlayView(webView: popup)
+                    }
+                }
             } else {
                 PlatformWebView(url: selectedPlatform.url)
                     .id(selectedPlatform.rawValue)
@@ -112,8 +121,17 @@ struct MediaView: View {
             if !platformName.isEmpty, let plat = MediaPlatform(rawValue: platformName) {
                 selectedPlatform = plat
             }
+            webViewManager.updateLastSelectedPlatform(selectedPlatform)
+            pauseHiddenWebViews(activePlatform: selectedPlatform)
         }
-        .onChange(of: selectedPlatform) { _, p in platformName = p.rawValue }
+        .onDisappear {
+            webViewManager.pauseAllWebViews()
+        }
+        .onChange(of: selectedPlatform) { _, p in
+            platformName = p.rawValue
+            webViewManager.updateLastSelectedPlatform(p)
+            pauseHiddenWebViews(activePlatform: p)
+        }
         .task { await loadDefaultSource() }
     }
 
@@ -124,85 +142,352 @@ struct MediaView: View {
 
     @ViewBuilder
     private var persistentWebViewContent: some View {
-        ZStack {
-            ForEach(Array(PersistentWebViewManager.persistentPlatforms), id: \.self) { p in
-                let isActive = selectedPlatform == p
-                if PersistentWebViewManager.multiTabPlatforms.contains(p) {
-                    VStack(spacing: 0) {
-                        if isActive {
-                            persistentTabBar(for: p)
+        let p = selectedPlatform
+        Group {
+            if PersistentWebViewManager.multiTabPlatforms.contains(p) {
+                VStack(spacing: 0) {
+                    persistentTabBar(for: p)
+                    if let tabs = webViewManager.tabGroups[p],
+                       let active = webViewManager.activeTabs[p],
+                       let tab = tabs.first(where: { $0.id == active }) {
+                        VStack(spacing: 0) {
+                            browserToolbar(for: p, tabID: tab.id)
+                            PersistentMultiTabWebView(url: tab.url, platform: p, tabID: tab.id, isVisible: true)
                         }
-                        ZStack {
-                            if let tabs = webViewManager.tabGroups[p] {
-                                ForEach(tabs) { tab in
-                                    VStack(spacing: 0) {
-                                        if isActive {
-                                            addressBar(for: p, tabID: tab.id)
-                                        }
-                                        PersistentMultiTabWebView(url: tab.url, platform: p, tabID: tab.id, isVisible: isActive)
-                                    }
-                                    .opacity(isActive && webViewManager.activeTabs[p] == tab.id ? 1 : 0)
-                                    .allowsHitTesting(isActive && webViewManager.activeTabs[p] == tab.id)
-                                }
-                            }
-                        }
+                        .id(tab.id)
+                    } else {
+                        Color.clear
                     }
-                    .opacity(isActive ? 1 : 0)
-                    .allowsHitTesting(isActive)
-                } else {
-                    if let url = PersistentWebViewManager.defaultURLs[p] {
-                        PersistentSingleWebView(url: url, platform: p, isVisible: isActive)
-                            .opacity(isActive ? 1 : 0)
-                            .allowsHitTesting(isActive)
-                    }
+                }
+            } else if let url = PersistentWebViewManager.defaultURLs[p] {
+                VStack(spacing: 0) {
+                    singleTabBrowserToolbar(for: p)
+                    PersistentSingleWebView(url: url, platform: p, isVisible: true)
                 }
             }
         }
         .onAppear {
-            for p in PersistentWebViewManager.multiTabPlatforms {
-                webViewManager.ensureTabs(for: p)
+            if PersistentWebViewManager.multiTabPlatforms.contains(selectedPlatform) {
+                webViewManager.ensureTabs(for: selectedPlatform)
             }
         }
         .onChange(of: selectedPlatform) { _, newP in
             if PersistentWebViewManager.multiTabPlatforms.contains(newP) {
                 webViewManager.ensureTabs(for: newP)
             }
+            pauseHiddenWebViews(activePlatform: newP)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private func pauseHiddenWebViews(activePlatform: MediaPlatform) {
+        webViewManager.pauseAllWebViews(
+            except: activePlatform,
+            activeTab: webViewManager.activeTabs[activePlatform]
+        )
+    }
+
     @ViewBuilder
-    private func addressBar(for platform: MediaPlatform, tabID: UUID) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-            TextField(
-                "输入网址或搜索...",
-                text: Binding(
-                    get: { addressBarTexts[tabID] ?? "" },
-                    set: { addressBarTexts[tabID] = $0 }
-                )
-            )
-            .textFieldStyle(.plain)
-            .font(.caption)
-            .onSubmit {
-                navigateAddressBar(platform: platform, tabID: tabID)
-            }
-            if !(addressBarTexts[tabID] ?? "").isEmpty {
+    private func browserToolbar(for platform: MediaPlatform, tabID: UUID) -> some View {
+        let state = webViewManager.browserState(for: platform, tabID: tabID)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
                 Button {
-                    addressBarTexts[tabID] = ""
+                    state.goBack()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
+                    Image(systemName: "chevron.left")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .disabled(!state.canGoBack)
+                .opacity(state.canGoBack ? 1 : 0.3)
+
+                Button {
+                    state.goForward()
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .disabled(!state.canGoForward)
+                .opacity(state.canGoForward ? 1 : 0.3)
+
+                Button {
+                    if state.isLoading {
+                        state.stopLoading()
+                    } else {
+                        state.reload()
+                    }
+                } label: {
+                    Image(systemName: state.isLoading ? "xmark" : "arrow.clockwise")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+
+                // Home button — go to platform default URL
+                Button {
+                    if let defaultURL = PersistentWebViewManager.defaultURLs[platform] {
+                        state.load(url: defaultURL)
+                        addressBarTexts[tabID] = defaultURL.absoluteString
+                    }
+                } label: {
+                    Image(systemName: "house")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help("返回首页")
+
+                Button {
+                    if let activeTabID = webViewManager.activeTabs[platform] {
+                        webViewManager.toggleBookmark(for: platform, tabID: activeTabID)
+                    }
+                } label: {
+                    Image(systemName: webViewManager.isBookmarked(platform: platform, tabID: tabID) ? "star.fill" : "star")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help("收藏当前网页")
+
+                Menu {
+                    Button(webViewManager.isBookmarked(platform: platform, tabID: tabID) ? "取消收藏当前页" : "收藏当前页") {
+                        webViewManager.toggleBookmark(for: platform, tabID: tabID)
+                    }
+                    Divider()
+                    ForEach(webViewManager.bookmarks(for: platform)) { bookmark in
+                        Button(bookmark.title) {
+                            webViewManager.openBookmark(bookmark)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "chevron.down.circle")
+                        .font(.caption)
+                }
+                .menuStyle(.borderlessButton)
+
+                TextField(
+                    "输入网址或搜索...",
+                    text: Binding(
+                        get: { urlBarText(for: platform, tabID: tabID, state: state) },
+                        set: { newValue in
+                            addressBarTexts[tabID] = newValue
+                        }
+                    )
+                )
+                .textFieldStyle(.plain)
+                .font(.caption)
+                .onSubmit { navigateActiveAddressBar(platform: platform) }
+
+                Button {
+                    navigateActiveAddressBar(platform: platform)
+                } label: {
+                    Image(systemName: "arrow.right.circle.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .help("前往")
+
+                if !(addressBarTexts[tabID] ?? "").isEmpty {
+                    Button {
+                        addressBarTexts[tabID] = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(Color.primary.opacity(0.06))
+
+            // Progress bar
+            if state.isLoading {
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.accentColor)
+                        .frame(width: geo.size.width * state.estimatedProgress, height: 2)
+                        .animation(.linear(duration: 0.1), value: state.estimatedProgress)
+                }
+                .frame(height: 2)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .background(Color.primary.opacity(0.06))
+    }
+
+    private func urlBarText(for platform: MediaPlatform, tabID: UUID, state: BrowserState) -> String {
+        if let existing = addressBarTexts[tabID], !existing.isEmpty {
+            return existing
+        }
+        return state.currentURL?.absoluteString ?? ""
+    }
+
+    
+    @ViewBuilder
+    private func singleTabBrowserToolbar(for platform: MediaPlatform) -> some View {
+        let state = webViewManager.browserState(for: platform)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button {
+                    state.goBack()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .disabled(!state.canGoBack)
+                .opacity(state.canGoBack ? 1 : 0.3)
+
+                Button {
+                    state.goForward()
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .disabled(!state.canGoForward)
+                .opacity(state.canGoForward ? 1 : 0.3)
+
+                Button {
+                    if state.isLoading {
+                        state.stopLoading()
+                    } else {
+                        state.reload()
+                    }
+                } label: {
+                    Image(systemName: state.isLoading ? "xmark" : "arrow.clockwise")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+
+                // Home button — go to platform default URL
+                Button {
+                    if let defaultURL = PersistentWebViewManager.defaultURLs[platform] {
+                        state.load(url: defaultURL)
+                        singleTabAddressBarTexts[platform] = defaultURL.absoluteString
+                    }
+                } label: {
+                    Image(systemName: "house")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help("返回首页")
+
+                // Open in Safari
+                Button {
+                    if let url = state.currentURL {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Image(systemName: "safari")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help("在 Safari 中打开")
+
+                TextField(
+                    "输入网址或搜索...",
+                    text: Binding(
+                        get: { singleTabAddressBarText(for: platform, state: state) },
+                        set: { newValue in
+                            singleTabAddressBarTexts[platform] = newValue
+                        }
+                    )
+                )
+                .textFieldStyle(.plain)
+                .font(.caption)
+                .onSubmit { navigateSingleTabAddressBar(platform: platform) }
+
+                Button {
+                    navigateSingleTabAddressBar(platform: platform)
+                } label: {
+                    Image(systemName: "arrow.right.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("前往")
+
+                if !(singleTabAddressBarTexts[platform] ?? "").isEmpty {
+                    Button {
+                        singleTabAddressBarTexts[platform] = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(Color.primary.opacity(0.06))
+
+            if state.isLoading {
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Color.accentColor)
+                        .frame(width: geo.size.width * state.estimatedProgress, height: 2)
+                        .animation(.linear(duration: 0.1), value: state.estimatedProgress)
+                }
+                .frame(height: 2)
+            }
+        }
+    }
+
+    private func singleTabAddressBarText(for platform: MediaPlatform, state: BrowserState) -> String {
+        if let existing = singleTabAddressBarTexts[platform], !existing.isEmpty {
+            return existing
+        }
+        return state.currentURL?.absoluteString ?? ""
+    }
+
+    
+
+    @ViewBuilder
+    private func popupOverlayView(webView popup: WKWebView) -> some View {
+        VStack(spacing: 0) {
+            // Toolbar
+            HStack(spacing: 8) {
+                Text(popup.url?.absoluteString ?? "弹窗")
+                    .font(.caption)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    webViewManager.popupShowing = false
+                    webViewManager.popupWebView = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("关闭弹窗")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.regularMaterial)
+
+            Divider()
+
+            // Popup WebView
+            PopupWebViewWrapper(webView: popup, manager: webViewManager)
+        }
+        .frame(width: 500, height: 550)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .shadow(radius: 20)
+        .padding(40)
+    }
+
+    private func navigateActiveAddressBar(platform: MediaPlatform) {
+        guard let activeTabID = webViewManager.activeTabs[platform] else { return }
+        if addressBarTexts[activeTabID] == nil {
+            addressBarTexts[activeTabID] = webViewManager.browserState(for: platform, tabID: activeTabID).currentURL?.absoluteString
+        }
+        navigateAddressBar(platform: platform, tabID: activeTabID)
     }
 
     private func navigateAddressBar(platform: MediaPlatform, tabID: UUID) {
@@ -225,11 +510,36 @@ struct MediaView: View {
             }
         }
         guard let url = URL(string: urlString) else { return }
-        if let webView = webViewManager.multiTabWebView(for: platform, tabID: tabID) {
+        webViewManager.load(url, for: platform, tabID: tabID)
+        // Update address bar to show the actual URL
+        addressBarTexts[tabID] = urlString
+    }
+
+    private func navigateSingleTabAddressBar(platform: MediaPlatform) {
+        guard let text = singleTabAddressBarTexts[platform], !text.isEmpty else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        var urlString = trimmed
+        if !urlString.contains("://") {
+            if urlString.contains(".") && !urlString.contains(" ") {
+                urlString = "https://" + urlString
+            } else {
+                // Search query: use platform default search
+                let encoded = urlString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? urlString
+                let base: String
+                switch platform {
+                case .google: base = "https://www.google.com/search?q="
+                case .bing: base = "https://www.bing.com/search?q="
+                default: base = "https://www.google.com/search?q="
+                }
+                urlString = base + encoded
+            }
+        }
+        guard let url = URL(string: urlString) else { return }
+        if let webView = webViewManager.webView(for: platform) {
             webView.load(URLRequest(url: url))
         }
         // Update address bar to show the actual URL
-        addressBarTexts[tabID] = urlString
+        singleTabAddressBarTexts[platform] = urlString
     }
 
     private func persistentTabBar(for platform: MediaPlatform) -> some View {
@@ -269,12 +579,36 @@ struct MediaView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                     .contentShape(Rectangle())
                     .onTapGesture { webViewManager.setActiveTab(tab.id, platform: platform) }
+                    .onDrag {
+                        draggingTabID = tab.id
+                        return NSItemProvider(object: tab.id.uuidString as NSString)
+                    }
+                    .onDrop(of: [.text], isTargeted: nil) { _ in
+                        guard let draggingTabID else { return false }
+                        webViewManager.moveTab(draggingTabID, before: tab.id, platform: platform)
+                        self.draggingTabID = nil
+                        return true
+                    }
                     .contextMenu {
                         Button {
                             renamingTabID = tab.id
                             renameText = tab.title
                         } label: {
                             Label("重命名", systemImage: "pencil")
+                        }
+                        Button {
+                            webViewManager.duplicateTab(tab.id, platform: platform)
+                        } label: {
+                            Label("复制标签页", systemImage: "plus.square.on.square")
+                        }
+                        Button {
+                            if tab.isPinned {
+                                webViewManager.unpinTab(tab.id, platform: platform)
+                            } else {
+                                webViewManager.pinTab(tab.id, platform: platform)
+                            }
+                        } label: {
+                            Label(tab.isPinned ? "取消固定标签页" : "固定标签页", systemImage: "pin")
                         }
                     }
                 }
@@ -501,9 +835,9 @@ struct DouyinWebView: NSViewRepresentable {
             }
             decisionHandler(.cancel)
         }
-        func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
-                     for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
-            if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let u = navigationAction.request.url { webView.load(URLRequest(url: u)) }; return nil
         }
     }
 }
@@ -563,9 +897,9 @@ struct PlatformWebView: NSViewRepresentable {
             }
             decisionHandler(.cancel)
         }
-        func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
-                     for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
-            if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let u = navigationAction.request.url { webView.load(URLRequest(url: u)) }; return nil
         }
     }
 }
@@ -629,9 +963,9 @@ struct WebView: NSViewRepresentable {
             }
             decisionHandler(.cancel)
         }
-        func webView(_ webView: WKWebView, createWebViewWith config: WKWebViewConfiguration,
-                     for action: WKNavigationAction, features: WKWindowFeatures) -> WKWebView? {
-            if let u = action.request.url { webView.load(URLRequest(url: u)) }; return nil
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let u = navigationAction.request.url { webView.load(URLRequest(url: u)) }; return nil
         }
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                      initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
@@ -654,7 +988,7 @@ struct WebView: NSViewRepresentable {
 enum MediaPlatform: String, CaseIterable {
     case iptv, douyin, huya, douyu, bilibili, wb, github, zhihu, google, bing
 
-    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .huya, .douyu, .bilibili, .wb, .github, .zhihu, .google, .bing]
+    static let draggableCases: [MediaPlatform] = [.iptv, .douyin, .bilibili, .wb, .github, .zhihu, .google, .bing]
     var name: String {
         switch self {
         case .iptv: "直播"; case .douyin: "抖音"; case .huya: "虎牙"

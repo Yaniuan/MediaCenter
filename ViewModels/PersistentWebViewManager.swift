@@ -453,6 +453,35 @@ final class PersistentWebViewManager {
         reorderTabsForPinnedState(platform: platform)
     }
 
+    func toggleBookmark(for platform: MediaPlatform, tabID: UUID) {
+        guard let tab = sessionTab(for: platform, tabID: tabID) else { return }
+        let bookmarkTitle = tab.title.isEmpty
+            ? (tab.currentURL.host ?? tab.currentURL.absoluteString)
+            : tab.title
+        sessionStore.toggleBookmark(title: bookmarkTitle, url: tab.currentURL, platform: platform)
+    }
+
+    func isBookmarked(platform: MediaPlatform, tabID: UUID) -> Bool {
+        guard let url = sessionTab(for: platform, tabID: tabID)?.currentURL else { return false }
+        return sessionStore.snapshot.bookmarks.contains { $0.platform == platform && $0.url == url }
+    }
+
+    func bookmarks(for platform: MediaPlatform) -> [BrowserBookmark] {
+        sessionStore.snapshot.bookmarks.filter { $0.platform == platform }
+    }
+
+    func openBookmark(_ bookmark: BrowserBookmark) {
+        if Self.multiTabPlatforms.contains(bookmark.platform) {
+            _ = addTab(for: bookmark.platform, with: bookmark.url)
+        } else if let webView = webView(for: bookmark.platform) {
+            webView.load(URLRequest(url: bookmark.url))
+        }
+    }
+
+    func updateLastSelectedPlatform(_ platform: MediaPlatform) {
+        persistSessionSnapshot(lastSelectedPlatform: platform)
+    }
+
     func recordNavigation(to url: URL, for platform: MediaPlatform, tabID: UUID) {
         mutateSessionTab(platform: platform, tabID: tabID) { tab in
             let nextIndex = tab.currentHistoryIndex + 1
