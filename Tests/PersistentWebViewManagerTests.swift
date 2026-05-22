@@ -310,4 +310,62 @@ struct PersistentWebViewManagerTests {
         #expect(sessionTab.currentHistoryIndex == 1)
         #expect(sessionTab.currentURL == URL(string: "https://github.com/features")!)
     }
+
+    @Test
+    func coordinatorDidFinishMovesForwardInExistingHistoryWithoutAppendingDuplicateURL() {
+        let suiteName = "PersistentWebViewManagerTests.forward.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let manager = makeIsolatedManager(named: suiteName)
+        manager.ensureTabs(for: .github)
+        let tabID = manager.activeTabs[.github]!
+        let webView = StubWKWebView()
+        manager.registerMultiTabWebView(webView, for: .github, tabID: tabID)
+        let coordinator = PersistentMultiTabWebView.Coordinator(manager: manager, platform: .github, tabID: tabID)
+
+        manager.recordNavigation(to: URL(string: "https://github.com/features")!, for: .github, tabID: tabID)
+        manager.recordNavigation(to: URL(string: "https://github.com/explore")!, for: .github, tabID: tabID)
+        manager.stepHistory(.back, for: .github, tabID: tabID)
+
+        webView.stubURL = URL(string: "https://github.com/explore")!
+        coordinator.webView(webView, didFinish: nil)
+
+        let sessionTab = manager.sessionTab(for: .github, tabID: tabID)!
+        #expect(sessionTab.historyURLs.map(\.absoluteString) == [
+            "https://github.com",
+            "https://github.com/features",
+            "https://github.com/explore"
+        ])
+        #expect(sessionTab.currentHistoryIndex == 2)
+        #expect(sessionTab.currentURL == URL(string: "https://github.com/explore")!)
+    }
+
+    @Test
+    func coordinatorDidFinishClosesPopupTabWhenZhihuNavigationCompletes() {
+        let suiteName = "PersistentWebViewManagerTests.zhihuPopup.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let manager = makeIsolatedManager(named: suiteName)
+        manager.ensureTabs(for: .github)
+        let openerID = manager.activeTabs[.github]!
+        let openerWebView = StubWKWebView()
+        manager.registerMultiTabWebView(openerWebView, for: .github, tabID: openerID)
+
+        let popupID = manager.addTab(
+            for: .github,
+            with: URL(string: "https://www.zhihu.com/signin")!,
+            openerTabID: openerID
+        )!
+        let popupWebView = StubWKWebView()
+        popupWebView.stubURL = URL(string: "https://www.zhihu.com/people/example")!
+        manager.registerMultiTabWebView(popupWebView, for: .github, tabID: popupID)
+        let coordinator = PersistentMultiTabWebView.Coordinator(manager: manager, platform: .github, tabID: popupID)
+
+        #expect(manager.activeTabs[.github] == popupID)
+
+        coordinator.webView(popupWebView, didFinish: nil)
+
+        #expect(manager.activeTabs[.github] == openerID)
+        #expect(manager.sessionByPlatform[.github]?.activeTabID == openerID)
+        #expect(manager.tabGroups[.github]?.contains(where: { $0.id == popupID }) == false)
+        #expect(openerWebView.reloadCallCount == 1)
+    }
 }
