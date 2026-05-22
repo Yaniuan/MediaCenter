@@ -61,4 +61,41 @@ struct BrowserSessionStoreTests {
         #expect(decoded.bookmarks.first?.createdAt == bookmarkCreatedAt)
         #expect(decoded.lastSelectedPlatform == .github)
     }
+
+    @Test
+    @MainActor
+    func loadSnapshotFallsBackToEmptyStateWhenStoredDataIsInvalid() {
+        let defaults = UserDefaults(suiteName: "BrowserSessionStoreTests.invalid")!
+        defaults.set(Data("not-json".utf8), forKey: BrowserSessionStore.storageKey)
+
+        let store = BrowserSessionStore(userDefaults: defaults)
+        let snapshot = store.load()
+
+        #expect(snapshot.platformSessions.isEmpty)
+        #expect(snapshot.bookmarks.isEmpty)
+        #expect(snapshot.lastSelectedPlatform == nil)
+    }
+
+    @Test
+    @MainActor
+    func addBookmarkPreventsDuplicatesForSameURLAndPlatform() {
+        let defaults = UserDefaults(suiteName: "BrowserSessionStoreTests.bookmark")!
+        let store = BrowserSessionStore(userDefaults: defaults)
+
+        store.replaceSnapshot(BrowserSessionSnapshot(platformSessions: [], bookmarks: [], lastSelectedPlatform: nil))
+        let url = URL(string: "https://www.zhihu.com")!
+
+        store.toggleBookmark(
+            title: "Zhihu",
+            url: url,
+            platform: .zhihu
+        )
+        store.toggleBookmark(
+            title: "Zhihu",
+            url: url,
+            platform: .zhihu
+        )
+
+        #expect(store.snapshot.bookmarks.isEmpty)
+    }
 }
