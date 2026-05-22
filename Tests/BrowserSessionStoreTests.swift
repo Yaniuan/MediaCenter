@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import MediaCenter
 
+private func makeIsolatedDefaults(_ prefix: String) -> (defaults: UserDefaults, suiteName: String) {
+    let suiteName = "\(prefix).\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    return (defaults, suiteName)
+}
+
 struct BrowserSessionStoreTests {
     @Test
     func snapshotRoundTripPreservesPinnedTabsBookmarksAndHistory() throws {
@@ -65,7 +72,9 @@ struct BrowserSessionStoreTests {
     @Test
     @MainActor
     func loadSnapshotFallsBackToEmptyStateWhenStoredDataIsInvalid() {
-        let defaults = UserDefaults(suiteName: "BrowserSessionStoreTests.invalid")!
+        let (defaults, suiteName) = makeIsolatedDefaults("BrowserSessionStoreTests.invalid")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
         defaults.set(Data("not-json".utf8), forKey: BrowserSessionStore.storageKey)
 
         let store = BrowserSessionStore(userDefaults: defaults)
@@ -74,12 +83,17 @@ struct BrowserSessionStoreTests {
         #expect(snapshot.platformSessions.isEmpty)
         #expect(snapshot.bookmarks.isEmpty)
         #expect(snapshot.lastSelectedPlatform == nil)
+        #expect(store.snapshot.platformSessions.isEmpty)
+        #expect(store.snapshot.bookmarks.isEmpty)
+        #expect(store.snapshot.lastSelectedPlatform == nil)
     }
 
     @Test
     @MainActor
     func addBookmarkPreventsDuplicatesForSameURLAndPlatform() {
-        let defaults = UserDefaults(suiteName: "BrowserSessionStoreTests.bookmark")!
+        let (defaults, suiteName) = makeIsolatedDefaults("BrowserSessionStoreTests.bookmark")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
         let store = BrowserSessionStore(userDefaults: defaults)
 
         store.replaceSnapshot(BrowserSessionSnapshot(platformSessions: [], bookmarks: [], lastSelectedPlatform: nil))
@@ -97,5 +111,34 @@ struct BrowserSessionStoreTests {
         )
 
         #expect(store.snapshot.bookmarks.isEmpty)
+    }
+
+    @Test
+    @MainActor
+    func toggleBookmarkEventuallyPersistsFinalEmptyStateAfterDebounce() async throws {
+        let (defaults, suiteName) = makeIsolatedDefaults("BrowserSessionStoreTests.persist")
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = BrowserSessionStore(userDefaults: defaults)
+        let url = URL(string: "https://www.zhihu.com")!
+
+        store.replaceSnapshot(BrowserSessionSnapshot(platformSessions: [], bookmarks: [], lastSelectedPlatform: nil))
+        store.toggleBookmark(title: "Zhihu", url: url, platform: .zhihu)
+        store.toggleBookmark(title: "Zhihu", url: url, platform: .zhihu)
+
+        try await Task.sleep(nanoseconds: 350_000_000)
+
+        let data = try #require(defaults.data(forKey: BrowserSessionStore.storageKey))
+        let persistedSnapshot = try data.decoded(as: BrowserSessionSnapshot.self)
+        #expect(persistedSnapshot.bookmarks.isEmpty)
+
+        let reloadedSnapshot = BrowserSessionStore(userDefaults: defaults).snapshot
+        #expect(reloadedSnapshot.bookmarks.isEmpty)
+    }
+}
+
+private extension Data {
+    func decoded<T: Decodable>(as type: T.Type, using decoder: JSONDecoder = JSONDecoder()) throws -> T {
+        try decoder.decode(T.self, from: self)
     }
 }
