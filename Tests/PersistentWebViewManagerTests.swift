@@ -3,6 +3,43 @@ import Testing
 import WebKit
 @testable import MediaCenter
 
+private final class StubWKWebView: WKWebView {
+    var stubURL: URL?
+    var reloadCallCount = 0
+
+    init() {
+        super.init(frame: .zero, configuration: WKWebViewConfiguration())
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var url: URL? {
+        stubURL
+    }
+
+    override func load(_ request: URLRequest) -> WKNavigation? {
+        stubURL = request.url
+        return nil
+    }
+
+    override func reload() -> WKNavigation? {
+        reloadCallCount += 1
+        return nil
+    }
+
+    override func stopLoading() {}
+
+    override func evaluateJavaScript(
+        _ javaScriptString: String,
+        completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil
+    ) {
+        completionHandler?(nil, nil)
+    }
+}
+
 @MainActor
 struct PersistentWebViewManagerTests {
     private func isolatedStore(named suiteName: String) -> BrowserSessionStore {
@@ -149,18 +186,20 @@ struct PersistentWebViewManagerTests {
     }
 
     @Test
-    func loadAndCommittedNavigationKeepSessionHistoryInSyncWithoutDuplicates() {
+    func coordinatorDidFinishKeepsSessionHistoryInSyncWithoutDuplicates() {
         let suiteName = "PersistentWebViewManagerTests.sync.\(UUID().uuidString)"
         defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
         let manager = makeIsolatedManager(named: suiteName)
         manager.ensureTabs(for: .github)
         let tabID = manager.activeTabs[.github]!
-        let webView = WKWebView()
+        let webView = StubWKWebView()
         manager.registerMultiTabWebView(webView, for: .github, tabID: tabID)
+        let coordinator = PersistentMultiTabWebView.Coordinator(manager: manager, platform: .github, tabID: tabID)
 
         manager.load(URL(string: "https://github.com/features")!, for: .github, tabID: tabID)
-        manager.synchronizeCompletedNavigation(to: URL(string: "https://github.com/features")!, for: .github, tabID: tabID)
-        manager.synchronizeCompletedNavigation(to: URL(string: "https://github.com/explore")!, for: .github, tabID: tabID)
+        coordinator.webView(webView, didFinish: nil)
+        webView.stubURL = URL(string: "https://github.com/explore")!
+        coordinator.webView(webView, didFinish: nil)
 
         let sessionTab = manager.sessionTab(for: .github, tabID: tabID)!
         #expect(sessionTab.currentURL == URL(string: "https://github.com/explore")!)
@@ -220,24 +259,55 @@ struct PersistentWebViewManagerTests {
     }
 
     @Test
-    func finishPopupTabKeepsRuntimeAndSessionActiveTabInSync() {
+    func coordinatorWebViewDidCloseKeepsRuntimeAndSessionActiveTabInSync() {
         let suiteName = "PersistentWebViewManagerTests.popup.\(UUID().uuidString)"
         defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
         let manager = makeIsolatedManager(named: suiteName)
         manager.ensureTabs(for: .github)
         let openerID = manager.activeTabs[.github]!
+        let openerWebView = StubWKWebView()
+        manager.registerMultiTabWebView(openerWebView, for: .github, tabID: openerID)
         _ = manager.addTab(for: .github)
         let popupID = manager.addTab(
             for: .github,
             with: URL(string: "https://github.com/login")!,
             openerTabID: openerID
         )!
+        let coordinator = PersistentMultiTabWebView.Coordinator(manager: manager, platform: .github, tabID: popupID)
 
         #expect(manager.activeTabs[.github] == popupID)
 
-        manager.finishPopupTab(popupID)
+        coordinator.webViewDidClose(StubWKWebView())
 
         #expect(manager.activeTabs[.github] == openerID)
         #expect(manager.sessionByPlatform[.github]?.activeTabID == openerID)
+        #expect(openerWebView.reloadCallCount == 1)
+    }
+
+    @Test
+    func coordinatorDidFinishMovesBackwardInExistingHistoryWithoutAppendingDuplicateURL() {
+        let suiteName = "PersistentWebViewManagerTests.backForward.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let manager = makeIsolatedManager(named: suiteName)
+        manager.ensureTabs(for: .github)
+        let tabID = manager.activeTabs[.github]!
+        let webView = StubWKWebView()
+        manager.registerMultiTabWebView(webView, for: .github, tabID: tabID)
+        let coordinator = PersistentMultiTabWebView.Coordinator(manager: manager, platform: .github, tabID: tabID)
+
+        manager.recordNavigation(to: URL(string: "https://github.com/features")!, for: .github, tabID: tabID)
+        manager.recordNavigation(to: URL(string: "https://github.com/explore")!, for: .github, tabID: tabID)
+
+        webView.stubURL = URL(string: "https://github.com/features")!
+        coordinator.webView(webView, didFinish: nil)
+
+        let sessionTab = manager.sessionTab(for: .github, tabID: tabID)!
+        #expect(sessionTab.historyURLs.map(\.absoluteString) == [
+            "https://github.com",
+            "https://github.com/features",
+            "https://github.com/explore"
+        ])
+        #expect(sessionTab.currentHistoryIndex == 1)
+        #expect(sessionTab.currentURL == URL(string: "https://github.com/features")!)
     }
 }
