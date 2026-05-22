@@ -1,5 +1,7 @@
 import Foundation
 
+// Persistence snapshot models use MediaPlatform as a Codable payload, so the
+// conformance lives here with the rest of the browser-session data contract.
 extension MediaPlatform: Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
