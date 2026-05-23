@@ -159,9 +159,21 @@ struct HistoryView: View {
         let item = MediaItem(id: entry.mediaId, name: entry.name, cover: entry.cover,
                              year: nil, area: nil, type: nil,
                              sourceKey: preferredKey, remarks: nil)
-        playerViewModel.pendingSeek = entry.currentTime
-
-        playerViewModel.play(item: item, source: source, episode: episode, url: entry.episodeUrl)
+        Task {
+            let provider = sourceManager.providers.find(by: preferredKey)
+            let resolvedURL = (try? await provider?.getPlayUrl(episode: episode)) ?? entry.episodeUrl
+            let presentation = await PlayerViewModel.determinePlaybackPresentation(for: resolvedURL, provider: provider)
+            await MainActor.run {
+                playerViewModel.pendingSeek = entry.currentTime
+                playerViewModel.play(
+                    item: item,
+                    source: source,
+                    episode: episode,
+                    url: resolvedURL,
+                    presentation: presentation
+                )
+            }
+        }
 
         Task {
             var allSrcs: [PlaySource] = []

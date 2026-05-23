@@ -8,6 +8,26 @@ struct SourceManagerView: View {
     @State private var passportError: String?
     @State private var isVerifying = false
 
+    private var browserProviders: [any ResourceProvider] {
+        sourceManager.providers
+            .filter { isBrowserProvider($0) }
+            .sorted(by: sortProviders)
+    }
+
+    private var standardProviders: [any ResourceProvider] {
+        sourceManager.providers
+            .filter { !isBrowserProvider($0) }
+            .sorted(by: sortProviders)
+    }
+
+    private func isBrowserProvider(_ provider: any ResourceProvider) -> Bool {
+        PlayerViewModel.browserPlaybackSourceKeys.contains(provider.sourceKey)
+    }
+
+    private func sortProviders(_ lhs: any ResourceProvider, _ rhs: any ResourceProvider) -> Bool {
+        lhs.sourceName.localizedStandardCompare(rhs.sourceName) == .orderedAscending
+    }
+
     var body: some View {
         @Bindable var vm = settingsViewModel
 
@@ -66,9 +86,11 @@ struct SourceManagerView: View {
                     Text(error).foregroundStyle(.red).font(.caption).lineLimit(1)
                 }
                 Spacer()
-                let remoteCount = sourceManager.providerOrigins.values.filter { $0 == "remote" }.count
-                        let localCount = sourceManager.providers.count - remoteCount
-                        Text("\(sourceManager.providers.count) 个源（GitHub远程 \(remoteCount) + 本地 \(localCount)）")
+                let remoteCount = sourceManager.providers.filter {
+                    sourceManager.providerOrigins[$0.sourceKey] == "remote"
+                }.count
+                let localCount = sourceManager.providers.count - remoteCount
+                Text("\(sourceManager.providers.count) 个源（网页型 \(browserProviders.count) + 标准 \(standardProviders.count)，GitHub远程 \(remoteCount) + 本地 \(localCount)，已隐藏 \(sourceManager.unavailableProviders.count)）")
                     .font(.caption).foregroundStyle(.secondary)
 
                 Button {
@@ -81,6 +103,9 @@ struct SourceManagerView: View {
                 .disabled(vm.isChecking)
 
                 if vm.isChecking { ProgressView().scaleEffect(0.6) }
+                if sourceManager.isValidatingProviders {
+                    ProgressView().scaleEffect(0.6)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
@@ -89,47 +114,64 @@ struct SourceManagerView: View {
 
             // Provider list
             List {
-                ForEach(Array(sourceManager.providers.enumerated()), id: \.element.sourceKey) { _, provider in
-                    HStack {
-                        Circle().fill(provider.isHealthy ? Color.green : Color.red).frame(width: 8, height: 8)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text(provider.sourceName).font(.body)
-                                let origin = sourceManager.providerOrigins[provider.sourceKey] ?? "local"
-                                if origin == "remote" {
-                                    Text("GitHub远程")
+                if !browserProviders.isEmpty {
+                    Section {
+                        ForEach(Array(browserProviders.enumerated()), id: \.element.sourceKey) { _, provider in
+                            providerRow(provider, removeAction: {
+                                vm.removeProvider(key: provider.sourceKey, from: sourceManager)
+                            })
+                        }
+                    } header: {
+                        Text("网页型源")
+                    } footer: {
+                        Text("这类源使用站内网页播放，不走直链视频播放器。")
+                    }
+                }
+
+                if !standardProviders.isEmpty {
+                    Section {
+                        ForEach(Array(standardProviders.enumerated()), id: \.element.sourceKey) { _, provider in
+                            providerRow(provider, removeAction: {
+                                vm.removeProvider(key: provider.sourceKey, from: sourceManager)
+                            })
+                        }
+                    } header: {
+                        Text("标准源")
+                    }
+                }
+
+                if !sourceManager.unavailableProviders.isEmpty {
+                    Section {
+                        ForEach(sourceManager.unavailableProviders) { provider in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "eye.slash")
+                                        .font(.caption)
+                                        .foregroundStyle(.red)
+                                    Text(provider.name)
+                                        .font(.body)
+                                    Text("已隐藏")
                                         .font(.system(size: 9))
                                         .padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(Color.green.opacity(0.2))
-                                        .foregroundStyle(.green)
-                                        .clipShape(Capsule())
-                                } else if origin == "manual" {
-                                    Text("手动")
-                                        .font(.system(size: 9))
-                                        .padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(Color.orange.opacity(0.2))
-                                        .foregroundStyle(.orange)
+                                        .background(Color.red.opacity(0.15))
+                                        .foregroundStyle(.red)
                                         .clipShape(Capsule())
                                 }
+                                Text(provider.reason)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                Text(provider.baseURL)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
                             }
-                            Text(provider.sourceKey).font(.caption).foregroundStyle(.secondary)
+                            .padding(.vertical, 4)
                         }
-                        Spacer()
-                        HStack(spacing: 4) {
-                            Text(provider.sourceType == .direct ? "JSON" : "JAR")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text(provider.baseURL.prefix(30))
-                                .font(.caption2).foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            vm.removeProvider(key: provider.sourceKey, from: sourceManager)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
+                    } header: {
+                        Text("已隐藏失效源")
+                    } footer: {
+                        Text("这些源最近一次验证没有通过，默认不参与搜索、首页和播放。")
                     }
                 }
             }
@@ -197,6 +239,66 @@ struct SourceManagerView: View {
             }
             .padding(24)
             .frame(width: 320)
+        }
+    }
+
+    @ViewBuilder
+    private func providerRow(_ provider: any ResourceProvider, removeAction: @escaping () -> Void) -> some View {
+        HStack {
+            HStack(spacing: 6) {
+                Image(systemName: isBrowserProvider(provider) ? "globe" : "square.stack.3d.up")
+                    .font(.caption)
+                    .foregroundStyle(isBrowserProvider(provider) ? .orange : .secondary)
+                Circle()
+                    .fill(provider.isHealthy ? Color.green : Color.red)
+                    .frame(width: 8, height: 8)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(provider.sourceName).font(.body)
+                    if isBrowserProvider(provider) {
+                        Text("网页型")
+                            .font(.system(size: 9))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.2))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                    }
+                    let origin = sourceManager.providerOrigins[provider.sourceKey] ?? "local"
+                    if origin == "remote" {
+                        Text("GitHub远程")
+                            .font(.system(size: 9))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Color.green.opacity(0.2))
+                            .foregroundStyle(.green)
+                            .clipShape(Capsule())
+                    } else if origin == "manual" {
+                        Text("手动")
+                            .font(.system(size: 9))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.2))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                    }
+                }
+                Text(provider.sourceKey).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack(spacing: 4) {
+                Text(provider.sourceType == .direct ? "JSON" : "JAR")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(provider.baseURL.prefix(30))
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 4)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                removeAction()
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
         }
     }
 }

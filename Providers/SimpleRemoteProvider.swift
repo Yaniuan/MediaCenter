@@ -8,7 +8,7 @@ final class SimpleRemoteProvider: ResourceProvider {
     var isHealthy: Bool = true
     let baseURL: String
     var parserURL: String?
-    private let searchURLTemplate: String
+    let searchURLTemplate: String
     private let apiURL: String
 
     init(key: String, name: String, apiURL: String, searchURL: String) {
@@ -78,7 +78,40 @@ final class SimpleRemoteProvider: ResourceProvider {
     }
 
     func getPlayUrl(episode: Episode) async throws -> String {
-        return episode.url
+        let raw = episode.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            if PlayerViewModel.looksLikeDirectMediaURL(raw) {
+                return raw
+            }
+            if let parserURL, !parserURL.isEmpty {
+                let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+                return parserURL + encoded
+            }
+            return raw
+        }
+
+        if let apiBase = URL(string: apiURL) {
+            var components = URLComponents()
+            components.scheme = apiBase.scheme
+            components.host = apiBase.host
+            components.port = apiBase.port
+            if raw.hasPrefix("/") {
+                components.path = raw
+            } else {
+                let basePath = apiBase.path.hasSuffix("/") ? apiBase.path : (apiBase.path as NSString).deletingLastPathComponent + "/"
+                components.path = basePath + raw
+            }
+            if let resolved = components.string {
+                return resolved
+            }
+        }
+
+        if let parserURL, !parserURL.isEmpty {
+            let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+            return parserURL + encoded
+        }
+
+        return raw
     }
 
     func ping() async -> Bool {

@@ -1,6 +1,8 @@
 import SwiftUI
 import AVKit
 import AppKit
+import WebKit
+import Observation
 
 struct PlayerView: View {
     @Environment(PlayerViewModel.self) private var viewModel
@@ -18,21 +20,70 @@ struct PlayerView: View {
     @State private var statusObserver: NSKeyValueObservation?
     @State private var showEpisodePicker = false
     @State private var isManualEpisodeSwitch = false
+    @State private var browserPlaybackController = BrowserPlaybackController()
+    @State private var copiedBrowserInfoLabel: String?
     @AppStorage("autoSaveInterval") private var autoSaveInterval: Double = 5.0
 
     private let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
+    private var browserPlaybackURL: URL? {
+        guard viewModel.requiresBrowserPlayback(for: viewModel.playUrl),
+              let urlString = viewModel.playUrl else { return nil }
+        return encodeURL(urlString)
+    }
+
+    private var browserPlaybackSourceLabel: String {
+        let trimmedName = viewModel.currentSource?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedName.isEmpty {
+            return trimmedName
+        }
+        let sourceKey = viewModel.currentSource?.sourceKey ?? viewModel.currentItem?.sourceKey ?? ""
+        if let provider = sourceManager.providers.find(by: sourceKey) {
+            return provider.sourceName
+        }
+        return "当前线路"
+    }
+
+    private var browserPlaybackAddressSummary: String {
+        guard let url = browserPlaybackController.currentURL ?? browserPlaybackURL else {
+            return "准备打开网页播放页"
+        }
+        let host = url.host ?? url.absoluteString
+        let path = url.path.removingPercentEncoding ?? url.path
+        let query = (url.query?.removingPercentEncoding).flatMap { $0.isEmpty ? nil : $0 }
+
+        var summary = host
+        if !path.isEmpty, path != "/" {
+            summary += path
+        }
+        if let query {
+            let compactQuery = query.count > 36 ? String(query.prefix(36)) + "…" : query
+            summary += "?\(compactQuery)"
+        }
+        return summary
+    }
+
+    private var browserPlaybackAddressToCopy: String? {
+        (browserPlaybackController.currentURL ?? browserPlaybackURL)?.absoluteString
+    }
+
+    private var browserPlaybackSourceToCopy: String {
+        browserPlaybackSourceLabel
+    }
+
     var body: some View {
         ZStack {
             // Video layer
-            if playerError != nil {
+            if let webURL = browserPlaybackURL {
+                EmbeddedBrowserPlaybackView(url: webURL, controller: browserPlaybackController)
+            } else if playerError != nil {
                 errorOverlay(playerError!)
             } else {
                 AVPlayerViewControllerWrapper(player: player)
             }
 
             // Subtitle overlay
-            if viewModel.playUrl != nil {
+            if viewModel.playUrl != nil, browserPlaybackURL == nil {
                 SubtitleOverlayView(
                     viewModel: subtitleViewModel,
                     currentTime: viewModel.currentTime
@@ -41,7 +92,7 @@ struct PlayerView: View {
             }
 
             // Switching indicator
-            if switchingSource {
+            if switchingSource, browserPlaybackURL == nil {
                 VStack {
                     ProgressView("切换播放源...")
                         .padding()
@@ -88,7 +139,52 @@ struct PlayerView: View {
                             }
                         }
 
+                        if browserPlaybackURL != nil {
+                            Text("网页播放")
+                                .font(.caption)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.white.opacity(0.14))
+                                .clipShape(Capsule())
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+
                         Spacer()
+
+                        if browserPlaybackURL != nil {
+                            HStack(spacing: 10) {
+                                Button {
+                                    browserPlaybackController.goBack()
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.body)
+                                        .foregroundStyle(browserPlaybackController.canGoBack ? .white.opacity(0.85) : .white.opacity(0.35))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!browserPlaybackController.canGoBack)
+                                .help("返回上一页")
+
+                                Button {
+                                    browserPlaybackController.reload()
+                                } label: {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.body)
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                                .buttonStyle(.plain)
+                                .help("刷新")
+
+                                Button {
+                                    browserPlaybackController.openInBrowser()
+                                } label: {
+                                    Image(systemName: "safari")
+                                        .font(.body)
+                                        .foregroundStyle(.white.opacity(0.85))
+                                }
+                                .buttonStyle(.plain)
+                                .help("在浏览器中打开")
+                            }
+                        }
 
                         Button {
                             viewModel.stop()
@@ -105,17 +201,72 @@ struct PlayerView: View {
                     }
                     .padding(.top, 16)
                     .padding(.horizontal, 16)
+
+                    if browserPlaybackURL != nil {
+                        HStack(spacing: 10) {
+                            Label(browserPlaybackSourceLabel, systemImage: "dot.radiowaves.left.and.right")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.88))
+                                .lineLimit(1)
+
+                            Rectangle()
+                                .fill(.white.opacity(0.16))
+                                .frame(width: 1, height: 14)
+
+                            Label(browserPlaybackAddressSummary, systemImage: "link")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.72))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+
+                            Menu {
+                                Button {
+                                    copyBrowserPlaybackAddress()
+                                } label: {
+                                    Label("复制地址", systemImage: "link")
+                                }
+
+                                Button {
+                                    copyBrowserPlaybackSourceName()
+                                } label: {
+                                    Label("复制线路名", systemImage: "dot.radiowaves.left.and.right")
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: copiedBrowserInfoLabel == nil ? "doc.on.doc" : "checkmark")
+                                    Text(copiedBrowserInfoLabel ?? "复制")
+                                }
+                                .font(.caption)
+                                .foregroundStyle(copiedBrowserInfoLabel == nil ? .white.opacity(0.82) : .green.opacity(0.95))
+                            }
+                            .menuStyle(.borderlessButton)
+                            .help("复制地址或线路名")
+
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                    }
+
                     Spacer()
                 }
             }
 
             // Controls
-            if viewModel.isControlsVisible && viewModel.playUrl != nil {
+            if viewModel.isControlsVisible && viewModel.playUrl != nil && browserPlaybackURL == nil {
                 VStack {
                     Spacer()
                     PlayerControlsView(subtitleViewModel: subtitleViewModel)
                 }
                 .transition(.opacity)
+            }
+
+            if browserPlaybackURL != nil {
+                browserPlaybackStatusOverlay
             }
         }
         .background(.black)
@@ -155,7 +306,10 @@ struct PlayerView: View {
             playerError = nil
             switchingSource = false
             subtitleViewModel.clearSubtitles()
-            if let urlStr = newURL, let url = encodeURL(urlStr) {
+            if let urlStr = newURL, viewModel.requiresBrowserPlayback(for: urlStr) {
+                player.pause()
+                player.replaceCurrentItem(with: nil)
+            } else if let urlStr = newURL, let url = encodeURL(urlStr) {
                 play(url: url)
                 if let item = viewModel.currentItem {
                     Task { await subtitleViewModel.searchOnlineSubtitles(name: item.name, year: item.year) }
@@ -180,6 +334,56 @@ struct PlayerView: View {
         }
         .onChange(of: viewModel.volume) { _, vol in
             player.volume = vol
+        }
+    }
+
+    @ViewBuilder
+    private var browserPlaybackStatusOverlay: some View {
+        if browserPlaybackController.isLoading {
+            VStack(spacing: 12) {
+                ProgressView()
+                    .controlSize(.large)
+                Text("网页播放加载中…")
+                    .font(.callout)
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        } else if let message = browserPlaybackController.lastErrorMessage {
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.title2)
+                    .foregroundStyle(.orange)
+                Text("网页播放加载失败")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                HStack(spacing: 10) {
+                    Button {
+                        browserPlaybackController.reload()
+                    } label: {
+                        Label("重试", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button {
+                        browserPlaybackController.openInBrowser()
+                    } label: {
+                        Label("浏览器打开", systemImage: "safari")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 18)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -384,26 +588,40 @@ struct PlayerView: View {
 
             do {
                 let resolvedURL = try await provider.getPlayUrl(episode: ep)
+                let presentation = await PlayerViewModel.determinePlaybackPresentation(for: resolvedURL, provider: provider)
+                let reachable = await PlayerViewModel.isResolvedPlaybackTargetReachable(resolvedURL, presentation: presentation)
+                guard reachable else {
+                    AppLogger.log("tryNextSource: skip [\(src.name.prefix(20))] unreachable target \(resolvedURL.prefix(100))")
+                    _ = await MainActor.run { viewModel.triedSourceKeys.insert(key) }
+                    continue
+                }
                 // Skip if this URL points to a previously failed CDN
                 if let u = URL(string: resolvedURL), let host = u.host, viewModel.failedDomains.contains(host) {
                     AppLogger.log("tryNextSource: skip [\(src.name.prefix(20))] same dead CDN \(host)")
-                    await MainActor.run { viewModel.triedSourceKeys.insert(key) }
+                    _ = await MainActor.run { viewModel.triedSourceKeys.insert(key) }
+                    continue
+                }
+                if resolvedURL == viewModel.playUrl {
+                    AppLogger.log("tryNextSource: skip [\(src.name.prefix(20))] same failed target")
+                    _ = await MainActor.run { viewModel.triedSourceKeys.insert(key) }
                     continue
                 }
                 AppLogger.log("tryNextSource: switched to [\(src.name.prefix(20))] \(resolvedURL.prefix(100))")
 
                 await MainActor.run {
                     viewModel.triedSourceKeys.insert(key)
-                    viewModel.currentSource = src
-                    viewModel.currentEpisode = ep
-                    viewModel.currentEpisodeName = ep.name
-                    viewModel.playUrl = resolvedURL
+                    viewModel.updateResolvedPlayback(
+                        url: resolvedURL,
+                        source: src,
+                        episode: ep,
+                        presentation: presentation
+                    )
                     playerError = nil
                 }
                 return
             } catch {
                 AppLogger.log("tryNextSource: \(src.name.prefix(20)) getPlayUrl failed: \(error)")
-                await MainActor.run { viewModel.triedSourceKeys.insert(key) }
+                _ = await MainActor.run { viewModel.triedSourceKeys.insert(key) }
             }
         }
 
@@ -527,10 +745,19 @@ struct PlayerView: View {
                 guard let srcEpisode = src.episodes.first(where: { extractEpisodeNumber($0.name) == epNum }) else { continue }
                 let key = src.sourceKey ?? ""
                 var url = srcEpisode.url
+                var presentation: PlayerViewModel.PlaybackPresentation = .video
                 if let provider = sourceManager.providers.find(by: key) {
                     if let resolved = try? await provider.getPlayUrl(episode: srcEpisode) {
                         url = resolved
                     }
+                    presentation = await PlayerViewModel.determinePlaybackPresentation(for: url, provider: provider)
+                } else {
+                    presentation = await PlayerViewModel.determinePlaybackPresentation(for: url, provider: nil)
+                }
+                let reachable = await PlayerViewModel.isResolvedPlaybackTargetReachable(url, presentation: presentation)
+                guard reachable else {
+                    AppLogger.log("playEpisode: skip unreachable target \(url.prefix(100))")
+                    continue
                 }
                 // Quick HEAD check to see if this URL might work
                 let status = await headCheck(urlString: url)
@@ -538,12 +765,14 @@ struct PlayerView: View {
                 if status == 200 || status == 0 {
                     // status 0 means HEAD failed but GET might work (some servers reject HEAD)
                     await MainActor.run {
-                        viewModel.currentEpisode = srcEpisode
-                        viewModel.currentEpisodeName = srcEpisode.name
-                        viewModel.currentSource = src
                         viewModel.triedSourceKeys = []
                         viewModel.failedDomains = []
-                        viewModel.playUrl = url
+                        viewModel.updateResolvedPlayback(
+                            url: url,
+                            source: src,
+                            episode: srcEpisode,
+                            presentation: presentation
+                        )
                         AppLogger.log("Switched to episode: \(episode.name) via \(src.name.prefix(20))")
                     }
                     return
@@ -551,13 +780,16 @@ struct PlayerView: View {
             }
             // All sources failed HEAD check, try first source anyway (may work)
             if let firstSrc = matchingSources.first {
+                let fallbackPresentation = await PlayerViewModel.determinePlaybackPresentation(for: episode.url, provider: sourceManager.providers.find(by: firstSrc.sourceKey ?? ""))
                 await MainActor.run {
-                    viewModel.currentEpisode = episode
-                    viewModel.currentEpisodeName = episode.name
-                    viewModel.currentSource = firstSrc
                     viewModel.triedSourceKeys = []
                     viewModel.failedDomains = []
-                    viewModel.playUrl = episode.url
+                    viewModel.updateResolvedPlayback(
+                        url: episode.url,
+                        source: firstSrc,
+                        episode: episode,
+                        presentation: fallbackPresentation
+                    )
                     AppLogger.log("Switch episode (fallback): \(episode.name)")
                 }
             }
@@ -585,9 +817,11 @@ struct PlayerView: View {
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
             queue: .main
         ) { time in
-            viewModel.currentTime = time.seconds
-            if let d = player.currentItem?.duration, d.isValid {
-                viewModel.totalTime = d.seconds
+            Task { @MainActor in
+                viewModel.currentTime = time.seconds
+                if let d = player.currentItem?.duration, d.isValid {
+                    viewModel.totalTime = d.seconds
+                }
             }
         }
         startProgressTimer()
@@ -595,7 +829,11 @@ struct PlayerView: View {
             Task { await subtitleViewModel.searchOnlineSubtitles(name: item.name, year: item.year) }
         }
         // Handle case where playUrl was set before the sheet appeared
-        if let urlStr = viewModel.playUrl, let url = encodeURL(urlStr) {
+        if let urlStr = viewModel.playUrl, viewModel.requiresBrowserPlayback(for: urlStr) {
+            AppLogger.log("setupPlayer: embedded browser playback source detected")
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        } else if let urlStr = viewModel.playUrl, let url = encodeURL(urlStr) {
             AppLogger.log("setupPlayer: playUrl already set, starting playback")
             play(url: url)
         }
@@ -633,6 +871,207 @@ struct PlayerView: View {
     private func stopProgressTimer() {
         progressSaveTimer?.invalidate()
         progressSaveTimer = nil
+    }
+
+    private func copyBrowserPlaybackAddress() {
+        guard let address = browserPlaybackAddressToCopy else { return }
+        copyToPasteboard(address, label: "已复制地址")
+    }
+
+    private func copyBrowserPlaybackSourceName() {
+        copyToPasteboard(browserPlaybackSourceToCopy, label: "已复制线路")
+    }
+
+    private func copyToPasteboard(_ value: String, label: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(value, forType: .string)
+        copiedBrowserInfoLabel = label
+
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            copiedBrowserInfoLabel = nil
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class BrowserPlaybackController {
+    private weak var webView: WKWebView?
+    var currentURL: URL?
+    var canGoBack = false
+    var isLoading = false
+    var lastErrorMessage: String?
+
+    func attach(_ webView: WKWebView) {
+        self.webView = webView
+        sync(from: webView)
+    }
+
+    func sync(from webView: WKWebView) {
+        currentURL = webView.url
+        canGoBack = webView.canGoBack
+    }
+
+    func startLoading() {
+        isLoading = true
+        lastErrorMessage = nil
+    }
+
+    func finishLoading() {
+        isLoading = false
+        lastErrorMessage = nil
+    }
+
+    func failLoading(_ message: String) {
+        isLoading = false
+        lastErrorMessage = message
+    }
+
+    func reload() {
+        startLoading()
+        webView?.reload()
+    }
+
+    func goBack() {
+        guard let webView, webView.canGoBack else { return }
+        webView.goBack()
+    }
+
+    func openInBrowser() {
+        guard let url = currentURL ?? webView?.url else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+struct EmbeddedBrowserPlaybackView: NSViewRepresentable {
+    let url: URL
+    let controller: BrowserPlaybackController
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller)
+    }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsAirPlayForMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let prefs = WKWebpagePreferences()
+        prefs.allowsContentJavaScript = true
+        config.defaultWebpagePreferences = prefs
+
+        let cssJS = """
+        (function(){
+          var css="*{cursor:auto!important}input,textarea,[contenteditable]{cursor:text!important}a,a *,button,[role=button],summary,select,label[for],input[type=submit],input[type=button],input[type=reset],input[type=file],details,.btn,[onclick]{cursor:pointer!important}";
+          var style=document.createElement('style');
+          style.id='mediacenter-cursor-fix';
+          style.textContent=css;
+          document.head.appendChild(style);
+          new MutationObserver(function(){
+            if(!document.getElementById('mediacenter-cursor-fix'))document.head.appendChild(style.cloneNode(true))
+          }).observe(document.documentElement||document.body,{childList:true,subtree:true});
+        })();
+        """
+        let script = WKUserScript(source: cssJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+        config.userContentController.addUserScript(script)
+
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        controller.attach(view)
+        controller.startLoading()
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        controller.attach(nsView)
+        if nsView.url != url {
+            controller.startLoading()
+            nsView.load(URLRequest(url: url))
+        } else {
+            controller.sync(from: nsView)
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        let controller: BrowserPlaybackController
+
+        init(controller: BrowserPlaybackController) {
+            self.controller = controller
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let navURL = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            let scheme = navURL.scheme?.lowercased() ?? ""
+            if ["http", "https", "about", "data", "blob", "file"].contains(scheme) {
+                decisionHandler(.allow)
+                return
+            }
+            if scheme != "" && scheme != "javascript" {
+                NSWorkspace.shared.open(navURL)
+            }
+            decisionHandler(.cancel)
+        }
+
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let targetURL = navigationAction.request.url {
+                webView.load(URLRequest(url: targetURL))
+            }
+            return nil
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            controller.sync(from: webView)
+            controller.finishLoading()
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            controller.sync(from: webView)
+            controller.startLoading()
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            controller.sync(from: webView)
+            controller.startLoading()
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            controller.sync(from: webView)
+            let nsError = error as NSError
+            if nsError.code == NSURLErrorCancelled { return }
+            controller.failLoading(error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            controller.sync(from: webView)
+            let nsError = error as NSError
+            if nsError.code == NSURLErrorCancelled { return }
+            controller.failLoading(error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            completionHandler()
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            completionHandler(true)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            completionHandler(defaultText)
+        }
     }
 }
 

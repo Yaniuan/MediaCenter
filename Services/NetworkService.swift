@@ -78,9 +78,37 @@ final class NetworkService: @unchecked Sendable {
         } catch { return false }
     }
 
+    func probeContentType(for url: URL) async -> String? {
+        var headRequest = URLRequest(url: url)
+        headRequest.httpMethod = "HEAD"
+        headRequest.timeoutInterval = 5
+        headRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+
+        if let contentType = await contentType(for: headRequest) {
+            return contentType
+        }
+
+        var rangeRequest = URLRequest(url: url)
+        rangeRequest.httpMethod = "GET"
+        rangeRequest.timeoutInterval = 5
+        rangeRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        rangeRequest.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        return await contentType(for: rangeRequest)
+    }
+
     func request<T: Decodable>(url: URL) async throws -> T {
         let data = try await fetchData(from: url)
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func contentType(for request: URLRequest) async -> String? {
+        do {
+            let (_, response) = try await insecureSession.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { return nil }
+            return httpResponse.value(forHTTPHeaderField: "Content-Type")?.lowercased()
+        } catch {
+            return nil
+        }
     }
 }
 

@@ -2,13 +2,24 @@ import Foundation
 import CryptoKit
 import Observation
 
+struct UnavailableProviderSummary: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let baseURL: String
+    let reason: String
+    let parserURL: String?
+    let origin: String
+}
+
 @MainActor
 @Observable
 final class SourceManager {
     var providers: [any ResourceProvider] = []
+    var unavailableProviders: [UnavailableProviderSummary] = []
     /// Track source origin: sourceKey -> "remote" (GitHub) or "local" (TVBox config)
     var providerOrigins: [String: String] = [:]
     var isLoading = false
+    var isValidatingProviders = false
     var errorMessage: String?
     var loadStatus: String = ""
     var isReady = false
@@ -19,6 +30,8 @@ final class SourceManager {
     var isRemoteUnlocked = false
     private let passportDefaultsKey = "remotePassportHash"
     private let remoteUnlockedKey = "remoteUnlocked"
+    private let sourceValidationCacheKey = "sourceValidationCache"
+    nonisolated private static let validationKeywords = ["斗罗大陆", "流浪地球", "庆余年"]
 
     private func stableHash(_ s: String) -> String {
         let data = Data(s.utf8)
@@ -208,8 +221,23 @@ final class SourceManager {
         let sourceName: String
         let baseURL: String
         let sourceType: String
+        let providerKind: String?
+        let searchURLTemplate: String?
         var parserURL: String?
         var origin: String
+    }
+
+    private struct SourceValidationRecord: Codable {
+        let available: Bool
+        let checkedAt: Date
+        let reason: String?
+    }
+
+    private struct ValidationOutcome {
+        let index: Int
+        let provider: any ResourceProvider
+        let isAvailable: Bool
+        let reason: String
     }
 
     private var cacheFileURL: URL {
@@ -222,11 +250,28 @@ final class SourceManager {
         let entries: [CachedEntry] = providers.compactMap { p in
             let origin = providerOrigins[p.sourceKey] ?? "local"
             let type = p.sourceType == .direct ? "0" : "3"
+            let providerKind: String
+            let searchURLTemplate: String?
+
+            if let provider = p as? FQDMHTMLProvider {
+                providerKind = "fqdm_html"
+                searchURLTemplate = nil
+                _ = provider
+            } else if let provider = p as? SimpleRemoteProvider {
+                providerKind = "simple_remote"
+                searchURLTemplate = provider.searchURLTemplate
+            } else {
+                providerKind = "tvbox"
+                searchURLTemplate = nil
+            }
+
             return CachedEntry(
                 sourceKey: p.sourceKey,
                 sourceName: p.sourceName,
                 baseURL: p.baseURL,
                 sourceType: type,
+                providerKind: providerKind,
+                searchURLTemplate: searchURLTemplate,
                 parserURL: p.parserURL,
                 origin: origin
             )
@@ -249,17 +294,283 @@ final class SourceManager {
               !entries.isEmpty else { return false }
 
         providers.removeAll()
+        unavailableProviders.removeAll()
         providerOrigins.removeAll()
 
         for e in entries {
-            let config = SourceConfig(key: e.sourceKey, name: e.sourceName, type: e.sourceType, api: e.baseURL, searchable: nil, quickSearch: nil, jar: nil, ext: nil, categories: nil)
-            let p = TVBoxSourceProvider(config: config, parserURL: e.parserURL)
-            providers.append(p)
+            let providerKind = e.providerKind ?? "tvbox"
+            let provider: any ResourceProvider
+
+            switch providerKind {
+            case "fqdm_html":
+                provider = FQDMHTMLProvider()
+            case "simple_remote":
+                provider = SimpleRemoteProvider(
+                    key: e.sourceKey,
+                    name: e.sourceName,
+                    apiURL: e.baseURL,
+                    searchURL: e.searchURLTemplate ?? "\(e.baseURL)?wd={keyword}"
+                )
+            default:
+                let config = SourceConfig(
+                    key: e.sourceKey,
+                    name: e.sourceName,
+                    type: e.sourceType,
+                    api: e.baseURL,
+                    searchable: nil,
+                    quickSearch: nil,
+                    jar: nil,
+                    ext: nil,
+                    categories: nil
+                )
+                provider = TVBoxSourceProvider(config: config, parserURL: e.parserURL)
+            }
+
+            provider.parserURL = e.parserURL
+            providers.append(provider)
             providerOrigins[e.sourceKey] = e.origin
         }
 
+        registerBuiltInProviders()
+        applyCachedValidationRecords()
+
         AppLogger.log("Loaded \(providers.count) providers from cache")
         return true
+    }
+
+    private func registerBuiltInProviders() {
+        guard !providers.contains(where: { $0.sourceKey == "fqdm_public" }) else { return }
+        providers.append(FQDMHTMLProvider())
+        providerOrigins["fqdm_public"] = "local"
+        AppLogger.log("Registered built-in provider: fqdm_public")
+    }
+
+    private func loadValidationCache() -> [String: SourceValidationRecord] {
+        guard let data = UserDefaults.standard.data(forKey: sourceValidationCacheKey),
+              let records = try? JSONDecoder().decode([String: SourceValidationRecord].self, from: data) else {
+            return [:]
+        }
+        return records
+    }
+
+    private func saveValidationCache(_ records: [String: SourceValidationRecord]) {
+        guard let data = try? JSONEncoder().encode(records) else { return }
+        UserDefaults.standard.set(data, forKey: sourceValidationCacheKey)
+    }
+
+    private func appendUnavailableSummary(for provider: any ResourceProvider, reason: String) {
+        let key = provider.sourceKey.isEmpty ? "\(provider.sourceName)|\(provider.baseURL)" : provider.sourceKey
+        let summary = UnavailableProviderSummary(
+            id: key,
+            name: provider.sourceName,
+            baseURL: provider.baseURL,
+            reason: reason,
+            parserURL: provider.parserURL,
+            origin: providerOrigins[provider.sourceKey] ?? "local"
+        )
+        if !unavailableProviders.contains(summary) {
+            unavailableProviders.append(summary)
+        }
+    }
+
+    private func applyCachedValidationRecords() {
+        let cache = loadValidationCache()
+        guard !cache.isEmpty else { return }
+
+        let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
+        var kept: [any ResourceProvider] = []
+        var hidden: [UnavailableProviderSummary] = []
+
+        for provider in providers {
+            guard let record = cache[provider.sourceKey], record.checkedAt >= cutoff else {
+                kept.append(provider)
+                continue
+            }
+
+            if record.available {
+                kept.append(provider)
+            } else {
+                let summary = UnavailableProviderSummary(
+                    id: provider.sourceKey.isEmpty ? "\(provider.sourceName)|\(provider.baseURL)" : provider.sourceKey,
+                    name: provider.sourceName,
+                    baseURL: provider.baseURL,
+                    reason: record.reason ?? "最近一次验证未通过",
+                    parserURL: provider.parserURL,
+                    origin: providerOrigins[provider.sourceKey] ?? "local"
+                )
+                hidden.append(summary)
+            }
+        }
+
+        providers = kept
+        unavailableProviders = hidden.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func findProvider(by key: String, includeUnavailable: Bool = true) -> (any ResourceProvider)? {
+        if let active = providers.find(by: key) {
+            return active
+        }
+        guard includeUnavailable,
+              let data = try? Data(contentsOf: cacheFileURL),
+              let entries = try? JSONDecoder().decode([CachedEntry].self, from: data),
+              let match = entries.first(where: { $0.sourceKey == key }) else {
+            return nil
+        }
+
+        switch match.providerKind ?? "tvbox" {
+        case "fqdm_html":
+            return FQDMHTMLProvider()
+        case "simple_remote":
+            let provider = SimpleRemoteProvider(
+                key: match.sourceKey,
+                name: match.sourceName,
+                apiURL: match.baseURL,
+                searchURL: match.searchURLTemplate ?? "\(match.baseURL)?wd={keyword}"
+            )
+            provider.parserURL = match.parserURL
+            return provider
+        default:
+            let config = SourceConfig(
+                key: match.sourceKey,
+                name: match.sourceName,
+                type: match.sourceType,
+                api: match.baseURL,
+                searchable: nil,
+                quickSearch: nil,
+                jar: nil,
+                ext: nil,
+                categories: nil
+            )
+            let provider = TVBoxSourceProvider(config: config, parserURL: match.parserURL)
+            provider.parserURL = match.parserURL
+            return provider
+        }
+    }
+
+    private nonisolated static func validate(provider: any ResourceProvider) async -> (Bool, String) {
+        let sourceKey = provider.sourceKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sourceKey.isEmpty {
+            return (false, "缺少 sourceKey")
+        }
+
+        if let sampleItem = await preferredSampleItem(for: provider) {
+            do {
+                let detail = try await provider.getDetail(id: sampleItem.id)
+                let episodes = !detail.sources.isEmpty ? detail.sources.flatMap(\.episodes) : detail.episodes
+                guard let firstEpisode = episodes.first else {
+                    return (false, "详情无可播剧集")
+                }
+
+                let resolved = try await provider.getPlayUrl(episode: firstEpisode).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !resolved.isEmpty else {
+                    return (false, "播放地址为空")
+                }
+                guard let url = URL(string: resolved) else {
+                    return (false, "播放地址无效")
+                }
+                guard let contentType = await NetworkService.shared.probeContentType(for: url) else {
+                    return (false, "播放目标不可访问")
+                }
+                if contentType.contains("text/html")
+                    || contentType.contains("application/xhtml+xml")
+                    || contentType.contains("application/vnd.apple.mpegurl")
+                    || contentType.contains("application/x-mpegurl")
+                    || contentType.contains("video/")
+                    || contentType.contains("audio/") {
+                    return (true, "验证通过")
+                }
+                return (true, "已返回可访问播放目标")
+            } catch {
+                return (false, "详情/播放解析失败: \(error.localizedDescription)")
+            }
+        }
+
+        return (false, "首页和搜索都未拿到样本")
+    }
+
+    private nonisolated static func preferredSampleItem(for provider: any ResourceProvider) async -> MediaItem? {
+        if let homeItem = await sampleItemFromHome(provider) {
+            return homeItem
+        }
+        for keyword in validationKeywords {
+            if let searchItem = await sampleItemFromSearch(provider, keyword: keyword) {
+                return searchItem
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func sampleItemFromHome(_ provider: any ResourceProvider) async -> MediaItem? {
+        do {
+            let categories = try await provider.getHomeData()
+            return categories.lazy.flatMap(\.items).first
+        } catch {
+            return nil
+        }
+    }
+
+    private nonisolated static func sampleItemFromSearch(_ provider: any ResourceProvider, keyword: String) async -> MediaItem? {
+        do {
+            let results = try await provider.search(keyword: keyword, page: 1)
+            return results.first
+        } catch {
+            return nil
+        }
+    }
+
+    private func pruneUnavailableProviders() async {
+        guard !providers.isEmpty else { return }
+
+        isValidatingProviders = true
+        let current = providers
+        var validationCache = loadValidationCache()
+        unavailableProviders.removeAll()
+
+        let previousStatus = loadStatus
+        loadStatus = "验证数据源..."
+
+        var outcomes: [ValidationOutcome] = []
+        await withTaskGroup(of: ValidationOutcome.self) { group in
+            for (index, provider) in current.enumerated() {
+                group.addTask {
+                    let (isAvailable, reason) = await Self.validate(provider: provider)
+                    return ValidationOutcome(index: index, provider: provider, isAvailable: isAvailable, reason: reason)
+                }
+            }
+            for await outcome in group {
+                outcomes.append(outcome)
+            }
+        }
+
+        outcomes.sort { $0.index < $1.index }
+
+        providers.removeAll()
+        for outcome in outcomes {
+            validationCache[outcome.provider.sourceKey] = SourceValidationRecord(
+                available: outcome.isAvailable,
+                checkedAt: Date(),
+                reason: outcome.reason
+            )
+            if outcome.isAvailable {
+                providers.append(outcome.provider)
+            } else {
+                appendUnavailableSummary(for: outcome.provider, reason: outcome.reason)
+            }
+        }
+
+        unavailableProviders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        isValidatingProviders = false
+        isReady = !providers.isEmpty
+        loadStatus = providers.isEmpty
+            ? "无已验证可用源"
+            : "✅ \(providers.count) 源可用，已隐藏 \(unavailableProviders.count) 个"
+        if providers.isEmpty {
+            errorMessage = "没有通过验证的可用源"
+        } else if errorMessage == nil || errorMessage?.isEmpty == true {
+            errorMessage = nil
+        }
+        AppLogger.log("Source validation finished: active=\(providers.count) hidden=\(unavailableProviders.count) previousStatus=\(previousStatus)")
+        saveValidationCache(validationCache)
     }
 
 
@@ -298,7 +609,10 @@ final class SourceManager {
         isLoading = true; errorMessage = nil
         loadStatus = "连接 \(sourceURL.prefix(40))..."
         AppLogger.log("SourceManager.addSource: \(sourceURL)")
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            saveProviderCache()
+        }
 
         // 1. Try TVBox config parser
         do {
@@ -327,6 +641,7 @@ final class SourceManager {
 
             loadStatus = added > 0 ? "✅ +\(added)" : "⏭️"
             isReady = !providers.isEmpty
+            await pruneUnavailableProviders()
             return
         } catch {
             AppLogger.log("TVBox parser failed, trying as direct API: \(error.localizedDescription)")
@@ -371,6 +686,7 @@ final class SourceManager {
         loadStatus = "✅ +1"
         isReady = true
         AppLogger.log("Added as direct API: \(keyStr)")
+        await pruneUnavailableProviders()
 
         var urls = UserDefaults.standard.stringArray(forKey: userDefaultsKey) ?? []
         if !urls.contains(sourceURL) { urls.append(sourceURL); UserDefaults.standard.set(urls, forKey: userDefaultsKey) }
@@ -418,7 +734,9 @@ final class SourceManager {
 
     func removeProvider(key: String) {
         providers.removeAll { $0.sourceKey == key }
+        unavailableProviders.removeAll { $0.id == key }
         isReady = !providers.isEmpty
+        saveProviderCache()
     }
 
     func healthCheck() async {
@@ -595,6 +913,11 @@ final class SourceManager {
         }
     }
     private func loadSavedSources() async {
+        providers.removeAll()
+        unavailableProviders.removeAll()
+        providerOrigins.removeAll()
+        registerBuiltInProviders()
+
         // Load GitHub remote sources first
         await loadGitHubRemoteSources()
 
@@ -677,12 +1000,14 @@ final class SourceManager {
         isReady = !providers.isEmpty
         loadStatus = isReady ? "✅ \(providers.count) 源" : "无可用源"
         AppLogger.log("loadSavedSources done: ready=\(isReady) providers=\(providers.count)")
+        await pruneUnavailableProviders()
         saveProviderCache()
     }
 
     func reloadAllSources() async {
         AppLogger.log("SourceManager.reloadAllSources: clearing \(providers.count) providers")
         providers.removeAll()
+        unavailableProviders.removeAll()
         isReady = false
         totalSitesFound = 0
         directSitesFound = 0

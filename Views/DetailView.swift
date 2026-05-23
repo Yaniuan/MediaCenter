@@ -11,6 +11,10 @@ struct DetailView: View {
     @State private var selectedSourceIndex = 0
     @State private var isFavorite = false
 
+    private var isBrowserSource: Bool {
+        PlayerViewModel.browserPlaybackSourceKeys.contains(item.sourceKey)
+    }
+
     var body: some View {
         ZStack {
             if let detail = detailViewModel.detail {
@@ -87,6 +91,18 @@ struct DetailView: View {
                                 .buttonStyle(.plain)
                                 .help(isFavorite ? "取消收藏" : "添加收藏")
                             }
+                            if isBrowserSource {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "globe")
+                                    Text("网页源")
+                                }
+                                .font(.caption).fontWeight(.medium)
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.orange.opacity(0.12))
+                                .clipShape(Capsule())
+                            }
                             if let year = detail.year {
                                 Text(year).font(.subheadline).foregroundStyle(.secondary)
                             }
@@ -156,8 +172,22 @@ struct DetailView: View {
             let episode = Episode(name: historyEntry.episodeName, url: historyEntry.episodeUrl)
             let source = PlaySource(name: "", sourceKey: preferredKey, episodes: [episode])
             let allSrcs = detailViewModel.detail?.sources ?? []
-            playerViewModel.pendingSeek = progress.currentTime
-            playerViewModel.play(item: item, source: source, episode: episode, url: historyEntry.episodeUrl, allSources: allSrcs)
+            Task {
+                let provider = sourceManager.providers.find(by: preferredKey)
+                let resolvedURL = (try? await provider?.getPlayUrl(episode: episode)) ?? historyEntry.episodeUrl
+                let presentation = await PlayerViewModel.determinePlaybackPresentation(for: resolvedURL, provider: provider)
+                await MainActor.run {
+                    playerViewModel.pendingSeek = progress.currentTime
+                    playerViewModel.play(
+                        item: item,
+                        source: source,
+                        episode: episode,
+                        url: resolvedURL,
+                        allSources: allSrcs,
+                        presentation: presentation
+                    )
+                }
+            }
         } else {
             // Fallback: try any source's first episode
             guard let firstSource = detailViewModel.detail?.sources.first,
@@ -170,10 +200,18 @@ struct DetailView: View {
                 } else {
                     url = firstEpisode.url
                 }
+                let presentation = await PlayerViewModel.determinePlaybackPresentation(for: url, provider: provider)
                 let allSrcs = detailViewModel.detail?.sources ?? []
                 await MainActor.run {
                     playerViewModel.pendingSeek = progress.currentTime
-                    playerViewModel.play(item: item, source: firstSource, episode: firstEpisode, url: url, allSources: allSrcs)
+                    playerViewModel.play(
+                        item: item,
+                        source: firstSource,
+                        episode: firstEpisode,
+                        url: url,
+                        allSources: allSrcs,
+                        presentation: presentation
+                    )
                 }
             }
         }
@@ -238,30 +276,64 @@ struct MergedEpisodeListView: View {
         if mergedEpisodes.isEmpty {
             Text("暂无剧集").font(.caption).foregroundStyle(.secondary)
         } else {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                ForEach(mergedEpisodes, id: \.name) { item in
-                    Button {
-                        playWithFallback(name: item.name, candidates: item.candidates)
-                    } label: {
-                        Text(item.name)
-                            .font(.caption)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(.regularMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 12) {
+                sourceSummary
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                    ForEach(mergedEpisodes, id: \.name) { item in
+                        Button {
+                            playWithFallback(name: item.name, candidates: item.candidates)
+                        } label: {
+                            Text(item.name)
+                                .font(.caption)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(.regularMaterial)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
     }
 
+    @ViewBuilder
+    private var sourceSummary: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                    HStack(spacing: 6) {
+                        Text(source.name)
+                            .font(.caption)
+                            .lineLimit(1)
+                        if isBrowserSource(source) {
+                            Text("网页源")
+                                .font(.caption2).fontWeight(.medium)
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(.orange.opacity(0.12))
+                                .clipShape(Capsule())
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+    }
+
+    private func isBrowserSource(_ source: PlaySource) -> Bool {
+        let key = source.sourceKey ?? item.sourceKey
+        return PlayerViewModel.browserPlaybackSourceKeys.contains(key)
+    }
+
     private func playWithFallback(name: String, candidates: [(source: PlaySource, episode: Episode)]) {
         guard let first = candidates.first else { return }
         let progress = favoritesViewModel.getProgress(mediaId: item.id)
-
-        // Play IMMEDIATELY with first candidate
-        playerViewModel.play(item: item, source: first.source, episode: first.episode, url: first.episode.url, allSources: sources)
 
         favoritesViewModel.addHistory(
             mediaId: item.id, name: item.name, cover: item.cover,
@@ -270,22 +342,42 @@ struct MergedEpisodeListView: View {
             currentTime: progress?.currentTime ?? 0, totalTime: progress?.totalTime ?? 0
         )
 
-        // Background: try to resolve better URLs from all candidates
         Task {
             for (src, ep) in candidates {
                 let key = src.sourceKey ?? ""
                 guard let prov = sourceManager.providers.find(by: key) else { continue }
                 if let resolved = try? await prov.getPlayUrl(episode: ep),
-                   !resolved.isEmpty, resolved != first.episode.url {
+                   !resolved.isEmpty {
+                    let presentation = await PlayerViewModel.determinePlaybackPresentation(for: resolved, provider: prov)
+                    let reachable = await PlayerViewModel.isResolvedPlaybackTargetReachable(resolved, presentation: presentation)
+                    guard reachable else { continue }
                     await MainActor.run {
-                        playerViewModel.playUrl = resolved
-                        playerViewModel.currentSource = src
-                        playerViewModel.currentEpisode = ep
-                        playerViewModel.currentEpisodeName = ep.name
-                        AppLogger.log("playWithFallback: resolved better URL from \(src.name)")
+                        playerViewModel.play(
+                            item: item,
+                            source: src,
+                            episode: ep,
+                            url: resolved,
+                            allSources: sources,
+                            presentation: presentation
+                        )
+                        AppLogger.log("playWithFallback: resolved playback target from \(src.name)")
                     }
                     return
                 }
+            }
+
+            let fallbackKey = first.source.sourceKey ?? item.sourceKey
+            let fallbackProvider = sourceManager.providers.find(by: fallbackKey)
+            let fallbackPresentation = await PlayerViewModel.determinePlaybackPresentation(for: first.episode.url, provider: fallbackProvider)
+            await MainActor.run {
+                playerViewModel.play(
+                    item: item,
+                    source: first.source,
+                    episode: first.episode,
+                    url: first.episode.url,
+                    allSources: sources,
+                    presentation: fallbackPresentation
+                )
             }
         }
     }
@@ -318,16 +410,18 @@ struct EpisodeListView: View {
                             currentTime: progress?.currentTime ?? 0,
                             totalTime: progress?.totalTime ?? 0
                         )
-                        // Play immediately with raw URL, resolve better URL in background
-                        playerViewModel.play(item: item, source: source, episode: episode, url: episode.url, allSources: allSources)
-                        // Background: try to resolve a better URL via the provider
                         Task {
-                            if let prov = provider,
-                               let resolved = try? await prov.getPlayUrl(episode: episode),
-                               resolved != episode.url {
-                                await MainActor.run {
-                                    playerViewModel.playUrl = resolved
-                                }
+                            let resolved = (try? await provider?.getPlayUrl(episode: episode)) ?? episode.url
+                            let presentation = await PlayerViewModel.determinePlaybackPresentation(for: resolved, provider: provider)
+                            await MainActor.run {
+                                playerViewModel.play(
+                                    item: item,
+                                    source: source,
+                                    episode: episode,
+                                    url: resolved,
+                                    allSources: allSources,
+                                    presentation: presentation
+                                )
                             }
                         }
                     } label: {
